@@ -94,9 +94,9 @@ private fun WelcomeStep(onNext: () -> Unit) {
     var demo by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         delay(400)
-        demo = 2_128_900
+        demo = 21_289 * com.ledgerly.app.domain.money.Money.SCALE
         delay(1400)
-        demo = 2_448_900
+        demo = 24_489 * com.ledgerly.app.domain.money.Money.SCALE
     }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
         Column(
@@ -137,7 +137,7 @@ private fun CurrencyStep(code: String, onCode: (String) -> Unit, onBack: (() -> 
         Column(Modifier.fillMaxWidth().heroSurface().clickable(role = Role.Button) { showPicker = true }.padding(20.dp)) {
             Text("${info.code} · ${info.name.replaceFirstChar { it.titlecase() }}", style = MaterialTheme.typography.titleSmall, color = c.onHero)
             Spacer(Modifier.height(6.dp))
-            MoneyText(135_617_300, info, MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
+            MoneyText(1_234_567 * com.ledgerly.app.domain.money.Money.SCALE, info, MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
             Spacer(Modifier.height(6.dp))
             Text("Tap to change", style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
         }

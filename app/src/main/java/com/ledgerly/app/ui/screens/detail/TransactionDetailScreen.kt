@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerly.app.R
 import com.ledgerly.app.data.db.TransactionWithCategory
@@ -66,7 +67,9 @@ fun TransactionDetailScreen(
     val txs by vm.transactions.collectAsStateWithLifecycle()
     val tx = txs.firstOrNull { it.transaction.id == txId }
     var confirmDelete by remember { mutableStateOf(false) }
-    val currency = vm.currency()
+    val baseCurrency = vm.currency()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val prefs by vm.formatPrefs.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
@@ -76,6 +79,9 @@ fun TransactionDetailScreen(
             Text("This transaction no longer exists.", style = MaterialTheme.typography.bodyLarge, color = c.secondary, modifier = Modifier.padding(24.dp))
             return@Column
         }
+        val account = accounts.firstOrNull { it.id == tx.transaction.accountId }
+        val currency = account?.currencyCode?.takeIf { !it.equals(baseCurrency.code, ignoreCase = true) }
+            ?.let { com.ledgerly.app.domain.money.Currencies.resolve(it, prefs) } ?: baseCurrency
         val isIncome = tx.transaction.type == TxType.INCOME
         val cat = tx.category
         Column(
@@ -112,14 +118,29 @@ fun TransactionDetailScreen(
             Field("Type", if (isIncome) "Income" else "Expense")
             LedgerRule(startInset = 16.dp)
             Field("Category", cat?.name ?: "Uncategorized")
+            if (account != null && accounts.size > 1) {
+                LedgerRule(startInset = 16.dp)
+                Field("Account", account.name)
+            }
+            if (currency.code != baseCurrency.code) {
+                LedgerRule(startInset = 16.dp)
+                Field("In " + baseCurrency.code, MoneyFormatter.format(vm.toBase(tx.transaction.amountMinor, tx.transaction.accountId), baseCurrency))
+            }
             LedgerRule(startInset = 16.dp)
             Field("Date", LocalDate.ofEpochDay(tx.transaction.dateEpochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
             if (tx.transaction.note.isNotBlank()) {
                 LedgerRule(startInset = 16.dp)
                 Field("Note", tx.transaction.note)
             }
+            if (tx.transaction.tags.isNotBlank()) {
+                LedgerRule(startInset = 16.dp)
+                Field("Tags", com.ledgerly.app.domain.stats.Tags.list(tx.transaction.tags).joinToString("  ") { "#$it" })
+            }
         }
 
+        if (tx.transaction.receipt.isNotBlank()) {
+            ReceiptPreview(vm.receiptFile(tx.transaction.receipt))
+        }
         Spacer(Modifier.height(24.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Edit", { onEdit(tx) })
@@ -178,5 +199,37 @@ private fun Field(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = c.meta, modifier = Modifier.width(96.dp))
         Text(value, style = MaterialTheme.typography.bodyLarge, color = c.ink, modifier = Modifier.weight(1f))
+    }
+}
+
+
+/** Receipt thumbnail; tap for a full-screen view. Images live in app-private storage only. */
+@Composable
+private fun ReceiptPreview(file: java.io.File) {
+    val c = LedgerTheme.colors
+    var full by remember { mutableStateOf(false) }
+    val bitmap = remember(file.path) {
+        runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+    } ?: return
+    androidx.compose.foundation.Image(
+        bitmap = bitmap,
+        contentDescription = "Receipt photo",
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+            .fillMaxWidth()
+            .height(180.dp)
+            .clip(com.ledgerly.app.ui.components.LedgerShapes.Card)
+            .clickable(onClickLabel = "View receipt") { full = true },
+    )
+    if (full) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { full = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.fillMaxSize().clickable { full = false }.padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Image(bitmap = bitmap, contentDescription = "Receipt photo, full size", modifier = Modifier.fillMaxWidth().clip(com.ledgerly.app.ui.components.LedgerShapes.Card))
+            }
+        }
     }
 }

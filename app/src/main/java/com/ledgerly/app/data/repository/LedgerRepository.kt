@@ -2,6 +2,11 @@ package com.ledgerly.app.data.repository
 
 import androidx.room.withTransaction
 import com.ledgerly.app.data.db.AccountEntity
+import com.ledgerly.app.data.db.DebtEntity
+import com.ledgerly.app.data.db.DebtPaymentEntity
+import com.ledgerly.app.data.db.ExchangeRateEntity
+import com.ledgerly.app.data.db.GoalContributionEntity
+import com.ledgerly.app.data.db.GoalEntity
 import com.ledgerly.app.data.db.AccountType
 import com.ledgerly.app.data.db.AppSettingEntity
 import com.ledgerly.app.data.db.DEFAULT_ACCOUNT_COLOR
@@ -10,6 +15,7 @@ import com.ledgerly.app.data.db.RecurringRuleEntity
 import com.ledgerly.app.data.db.TransferEntity
 import com.ledgerly.app.data.db.TransferKind
 import com.ledgerly.app.domain.stats.Balances
+import com.ledgerly.app.domain.stats.Tags
 import com.ledgerly.app.domain.time.Recurrence
 import com.ledgerly.app.data.db.BudgetEntity
 import com.ledgerly.app.data.db.CategoryEntity
@@ -85,6 +91,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
     private val accountDao = db.accountDao()
     private val transferDao = db.transferDao()
     private val recurringDao = db.recurringDao()
+    private val debtDao = db.debtDao()
+    private val goalDao = db.goalDao()
+    private val rateDao = db.rateDao()
 
     // ---- Observables ----
 
@@ -116,6 +125,56 @@ class LedgerRepository(private val db: LedgerDatabase) {
     fun transfersFor(profileId: Long): Flow<List<TransferEntity>> = transferDao.observeAll(profileId)
 
     fun recurringFor(profileId: Long): Flow<List<RecurringRuleEntity>> = recurringDao.observeAll(profileId)
+
+    fun debtsFor(profileId: Long): Flow<List<DebtEntity>> = debtDao.observeAll(profileId)
+    val debtPayments: Flow<List<DebtPaymentEntity>> = debtDao.observePayments()
+    fun goalsFor(profileId: Long): Flow<List<GoalEntity>> = goalDao.observeAll(profileId)
+    val goalContributions: Flow<List<GoalContributionEntity>> = goalDao.observeContributions()
+    val rates: Flow<List<ExchangeRateEntity>> = rateDao.observeAll()
+
+    // ---- Debts ----
+    suspend fun upsertDebt(d: DebtEntity): Long = if (d.id == 0L) debtDao.insert(d) else { debtDao.update(d); d.id }
+    suspend fun deleteDebt(d: DebtEntity) = debtDao.delete(d)
+    suspend fun addDebtPayment(debtId: Long, amountMinor: Long, dateEpochDay: Long): Long =
+        debtDao.insertPayment(DebtPaymentEntity(debtId = debtId, amountMinor = amountMinor, dateEpochDay = dateEpochDay, createdAt = System.currentTimeMillis()))
+    suspend fun deleteDebtPayment(p: DebtPaymentEntity) = debtDao.deletePayment(p)
+
+    // ---- Goals ----
+    suspend fun upsertGoal(g: GoalEntity): Long = if (g.id == 0L) goalDao.insert(g) else { goalDao.update(g); g.id }
+    suspend fun deleteGoal(g: GoalEntity) = goalDao.delete(g)
+    suspend fun addGoalContribution(goalId: Long, amountMinor: Long, dateEpochDay: Long): Long =
+        goalDao.insertContribution(GoalContributionEntity(goalId = goalId, amountMinor = amountMinor, dateEpochDay = dateEpochDay, createdAt = System.currentTimeMillis()))
+
+    // ---- Exchange rates (manual, offline) ----
+    suspend fun putRate(code: String, ratePerBaseMicro: Long) =
+        rateDao.put(ExchangeRateEntity(code.uppercase(), ratePerBaseMicro, System.currentTimeMillis()))
+    suspend fun deleteRate(code: String) = rateDao.delete(code.uppercase())
+
+    suspend fun setAccountCurrency(accountId: Long, code: String) {
+        val a = accountDao.getById(accountId) ?: return
+        accountDao.update(a.copy(currencyCode = code.uppercase()))
+    }
+
+    // ---- Receipts: copied into app-private storage so they survive the source being deleted ----
+    fun receiptsDir(context: android.content.Context): java.io.File =
+        java.io.File(context.filesDir, "receipts").apply { mkdirs() }
+
+    /** Copies (and downsizes) an image into private storage; returns the stored file name. */
+    suspend fun importReceipt(context: android.content.Context, uri: android.net.Uri): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@runCatching null
+            val maxSide = 1600f
+            val scale = minOf(1f, maxSide / maxOf(bitmap.width, bitmap.height))
+            val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
+            val name = "r_" + System.currentTimeMillis() + ".jpg"
+            java.io.File(receiptsDir(context), name).outputStream().use { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+            name
+        }.getOrNull()
+    }
+
+    fun deleteReceiptFile(context: android.content.Context, name: String) {
+        if (name.isNotBlank()) java.io.File(receiptsDir(context), name).delete()
+    }
 
     fun budgetsFor(profileId: Long): Flow<List<BudgetEntity>> =
         budgetDao.observeAll(profileId)
@@ -200,6 +259,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         note: String,
         categoryId: Long?,
         accountId: Long? = null,
+        receipt: String = "",
     ): Long {
         val category = resolveCategory(profileId, type, categoryId)
         return transactionDao.insert(
@@ -212,6 +272,8 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 note = note.trim(),
                 createdAt = System.currentTimeMillis(),
                 accountId = validAccountId(profileId, accountId),
+                receipt = receipt,
+                tags = Tags.fromNote(note),
             )
         )
     }
@@ -235,14 +297,14 @@ class LedgerRepository(private val db: LedgerDatabase) {
         return defaultAccountId(profileId)
     }
 
-    suspend fun upsertAccount(profileId: Long, id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long): Long {
+    suspend fun upsertAccount(profileId: Long, id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long, currencyCode: String? = null): Long {
         val clean = name.trim().ifEmpty { "Account" }
         val existing = id?.let { accountDao.getById(it) }
         return if (existing != null) {
-            accountDao.update(existing.copy(name = clean, type = type, colorArgb = colorArgb or 0xFF000000L, openingBalanceMinor = openingBalanceMinor))
+            accountDao.update(existing.copy(name = clean, type = type, colorArgb = colorArgb or 0xFF000000L, openingBalanceMinor = openingBalanceMinor, currencyCode = currencyCode?.uppercase() ?: existing.currencyCode))
             existing.id
         } else {
-            val currency = profileDao.getById(profileId)?.currencyCode ?: "USD"
+            val currency = currencyCode?.uppercase() ?: profileDao.getById(profileId)?.currencyCode ?: "USD"
             val order = accountDao.getAll(profileId).size
             accountDao.insert(
                 AccountEntity(
@@ -280,12 +342,13 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     // ---- Transfers and adjustments ----
 
-    suspend fun addTransfer(profileId: Long, fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String): Long {
+    suspend fun addTransfer(profileId: Long, fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String, toAmountMinor: Long? = null): Long {
         require(amountMinor > 0 && fromId != toId) { "A transfer needs two different accounts and a positive amount" }
         return transferDao.insert(
             TransferEntity(
                 profileId = profileId, kind = TransferKind.TRANSFER, fromAccountId = fromId, toAccountId = toId,
                 amountMinor = amountMinor, dateEpochDay = dateEpochDay, note = note.trim(), createdAt = System.currentTimeMillis(),
+                toAmountMinor = toAmountMinor,
             ),
         )
     }
@@ -372,7 +435,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
     }
 
     suspend fun updateTransaction(tx: TransactionEntity) {
-        transactionDao.update(tx)
+        transactionDao.update(tx.copy(tags = Tags.fromNote(tx.note)))
     }
 
     suspend fun deleteTransaction(id: Long) {
@@ -704,6 +767,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
                     fromAccountId = t.fromAccount?.let { accountByName(ledgerId, it, accountCache) },
                     toAccountId = t.toAccount?.let { accountByName(ledgerId, it, accountCache) },
                     amountMinor = t.amountMinor, dateEpochDay = t.dateEpochDay, note = t.note, createdAt = t.createdAt,
+                    toAmountMinor = t.toAmountMinor,
                 ),
             )
         }
@@ -764,6 +828,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
         db.withTransaction {
             val sql = db.openHelper.writableDatabase
             sql.execSQL("DELETE FROM recurring_rules")
+            sql.execSQL("DELETE FROM debt_payments")
+            sql.execSQL("DELETE FROM debts")
+            sql.execSQL("DELETE FROM goal_contributions")
+            sql.execSQL("DELETE FROM goals")
+            sql.execSQL("DELETE FROM exchange_rates")
             sql.execSQL("DELETE FROM transfers")
             sql.execSQL("DELETE FROM transactions")
             sql.execSQL("DELETE FROM budgets")

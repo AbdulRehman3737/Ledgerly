@@ -185,3 +185,75 @@ interface RecurringDao {
     @Delete
     suspend fun delete(rule: RecurringRuleEntity)
 }
+
+@Dao
+interface DebtDao {
+    @Query("SELECT * FROM debts WHERE profileId = :profileId ORDER BY dateEpochDay DESC")
+    fun observeAll(profileId: Long): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debt_payments")
+    fun observePayments(): Flow<List<DebtPaymentEntity>>
+
+    @Query("SELECT * FROM debts WHERE profileId = :profileId")
+    suspend fun getAll(profileId: Long): List<DebtEntity>
+
+    @Query("SELECT * FROM debt_payments")
+    suspend fun getPayments(): List<DebtPaymentEntity>
+
+    @Insert
+    suspend fun insert(debt: DebtEntity): Long
+
+    @Update
+    suspend fun update(debt: DebtEntity)
+
+    @Delete
+    suspend fun delete(debt: DebtEntity)
+
+    @Insert
+    suspend fun insertPayment(payment: DebtPaymentEntity): Long
+
+    @Delete
+    suspend fun deletePayment(payment: DebtPaymentEntity)
+}
+
+@Dao
+interface GoalDao {
+    @Query("SELECT * FROM goals WHERE profileId = :profileId ORDER BY archived ASC, createdAt ASC")
+    fun observeAll(profileId: Long): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goal_contributions")
+    fun observeContributions(): Flow<List<GoalContributionEntity>>
+
+    @Query("SELECT * FROM goals WHERE profileId = :profileId")
+    suspend fun getAll(profileId: Long): List<GoalEntity>
+
+    @Query("SELECT * FROM goal_contributions")
+    suspend fun getContributions(): List<GoalContributionEntity>
+
+    @Insert
+    suspend fun insert(goal: GoalEntity): Long
+
+    @Update
+    suspend fun update(goal: GoalEntity)
+
+    @Delete
+    suspend fun delete(goal: GoalEntity)
+
+    @Insert
+    suspend fun insertContribution(c: GoalContributionEntity): Long
+
+    @Delete
+    suspend fun deleteContribution(c: GoalContributionEntity)
+}
+
+@Dao
+interface RateDao {
+    @Query("SELECT * FROM exchange_rates")
+    fun observeAll(): Flow<List<ExchangeRateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(rate: ExchangeRateEntity)
+
+    @Query("DELETE FROM exchange_rates WHERE code = :code")
+    suspend fun delete(code: String)
+}

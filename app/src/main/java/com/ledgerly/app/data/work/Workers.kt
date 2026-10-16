@@ -69,6 +69,11 @@ object Workers {
             PeriodicWorkRequestBuilder<RecurringWorker>(12, TimeUnit.HOURS).build(),
         )
         wm.enqueueUniquePeriodicWork(
+            "budget-alerts",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<BudgetAlertWorker>(6, TimeUnit.HOURS).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
             "auto-backup",
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<AutoBackupWorker>(1, TimeUnit.DAYS).build(),

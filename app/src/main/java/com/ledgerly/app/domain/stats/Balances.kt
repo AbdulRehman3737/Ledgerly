@@ -28,7 +28,7 @@ object Balances {
         for (t in transfers) {
             if (t.dateEpochDay > throughEpochDay) continue
             t.fromAccountId?.let { out[it] = (out[it] ?: 0L) - t.amountMinor }
-            t.toAccountId?.let { out[it] = (out[it] ?: 0L) + t.amountMinor }
+            t.toAccountId?.let { out[it] = (out[it] ?: 0L) + (t.toAmountMinor ?: t.amountMinor) }
         }
         return out
     }

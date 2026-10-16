@@ -143,7 +143,7 @@ fun AccountsScreen(
                 ListGroup {
                     active.forEachIndexed { i, a ->
                         if (i > 0) LedgerRule(startInset = 68.dp)
-                        AccountRow(a, balances[a.id] ?: 0L, currency, onClick = { editing = a }, onReconcile = { reconciling = a })
+                        AccountRow(a, balances[a.id] ?: 0L, if (a.currencyCode.equals(currency.code, true)) currency else com.ledgerly.app.domain.money.Currencies.resolve(a.currencyCode), onClick = { editing = a }, onReconcile = { reconciling = a })
                     }
                 }
             }
@@ -178,7 +178,7 @@ fun AccountsScreen(
                     ListGroup {
                         hidden.forEachIndexed { i, a ->
                             if (i > 0) LedgerRule(startInset = 68.dp)
-                            AccountRow(a, balances[a.id] ?: 0L, currency, onClick = { editing = a }, onReconcile = null)
+                            AccountRow(a, balances[a.id] ?: 0L, if (a.currencyCode.equals(currency.code, true)) currency else com.ledgerly.app.domain.money.Currencies.resolve(a.currencyCode), onClick = { editing = a }, onReconcile = null)
                         }
                     }
                 }
@@ -190,8 +190,8 @@ fun AccountsScreen(
         AccountEditorSheet(
             initial = editing,
             currency = currency,
-            onSave = { name, type, color, opening ->
-                vm.upsertAccount(editing?.id, name, type, color, opening)
+            onSave = { name, type, color, opening, code ->
+                vm.upsertAccount(editing?.id, name, type, color, opening, code)
                 creating = false
                 editing = null
             },
@@ -211,7 +211,7 @@ fun AccountsScreen(
         ReconcileSheet(
             account = acct,
             current = balances[acct.id] ?: 0L,
-            currency = currency,
+            currency = if (acct.currencyCode.equals(currency.code, true)) currency else com.ledgerly.app.domain.money.Currencies.resolve(acct.currencyCode),
             onConfirm = { actual ->
                 scope.launch {
                     val diff = vm.reconcile(acct.id, actual)
@@ -272,7 +272,7 @@ private fun AccountRow(a: AccountEntity, balance: Long, currency: CurrencyInfo, 
 private fun AccountEditorSheet(
     initial: AccountEntity?,
     currency: CurrencyInfo,
-    onSave: (String, AccountType, Long, Long) -> Unit,
+    onSave: (String, AccountType, Long, Long, String) -> Unit,
     onToggleHidden: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -283,6 +283,8 @@ private fun AccountEditorSheet(
     var raw by remember { mutableStateOf(initial?.let { AmountExpression.fromMinor(kotlin.math.abs(it.openingBalanceMinor), currency.decimals).raw } ?: "") }
     var negative by remember { mutableStateOf((initial?.openingBalanceMinor ?: 0L) < 0) }
     var editingAmount by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf(initial?.currencyCode ?: currency.code) }
+    var pickCurrency by remember { mutableStateOf(false) }
     val expr = AmountExpression(raw)
     val opening = (expr.evaluateMinor(currency.decimals) ?: 0L).let { if (negative) -it else it }
     val types = AccountType.entries
@@ -329,7 +331,18 @@ private fun AccountEditorSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Palette.CATEGORY_COLORS.chunked(8).forEach { row -> ColorChoiceRow(row, color, { color = it }) }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(LedgerShapes.Input).background(c.fill).clickable { pickCurrency = true }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Currency", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                    if (initial != null && code != initial.currencyCode) Text("Amounts keep their numbers; only the label changes.", style = MaterialTheme.typography.labelSmall, color = c.warning)
+                }
+                Text(code, style = MaterialTheme.typography.titleSmall, color = c.ink)
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.fillMaxWidth().clip(LedgerShapes.Input).background(c.fill).clickable { editingAmount = !editingAmount }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -347,8 +360,11 @@ private fun AccountEditorSheet(
                 Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(if (initial == null) "Add account" else "Save changes", { onSave(name, type, color, opening) }, enabled = name.isNotBlank())
+            PrimaryButton(if (initial == null) "Add account" else "Save changes", { onSave(name, type, color, opening, code) }, enabled = name.isNotBlank())
         }
+    }
+    if (pickCurrency) {
+        com.ledgerly.app.ui.components.CurrencyPickerSheet(code, com.ledgerly.app.domain.money.FormatPrefs(), onSelect = { code = it; pickCurrency = false }, onDismiss = { pickCurrency = false })
     }
 }
 

@@ -9,6 +9,11 @@ import com.ledgerly.app.data.db.BudgetEntity
 import com.ledgerly.app.data.db.RecurringRuleEntity
 import com.ledgerly.app.data.db.TransferEntity
 import com.ledgerly.app.domain.stats.Balances
+import com.ledgerly.app.domain.stats.Fx
+import com.ledgerly.app.data.db.DebtEntity
+import com.ledgerly.app.data.db.DebtPaymentEntity
+import com.ledgerly.app.data.db.GoalEntity
+import com.ledgerly.app.data.db.GoalContributionEntity
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.data.db.ProfileEntity
 import com.ledgerly.app.data.db.TransactionEntity
@@ -76,14 +81,76 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.recurringFor(p.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Live balance per account id (opening + income − expenses ± transfers/adjustments). */
+    /** Live balance per account id, in that account's own currency. */
     val balances: StateFlow<Map<Long, Long>> = combine(accounts, transactions, transfers) { a, t, tr ->
         Balances.perAccount(a, t.map { it.transaction }, tr)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    val netWorth: StateFlow<Long> = combine(accounts, balances) { a, b ->
-        a.filter { !it.archived }.sumOf { b[it.id] ?: 0L }
+    /** Manual exchange rates: code -> micro-units of the base currency per 1 unit. */
+    val rates: StateFlow<Map<String, Long>> = repo.rates.map { list -> list.associate { it.code to it.ratePerBaseMicro } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val accountCurrency: StateFlow<Map<Long, String>> = accounts.map { list -> list.associate { it.id to it.currencyCode } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Converts an amount recorded in [accountId]'s currency into the ledger's base currency. */
+    fun toBase(amountMinor: Long, accountId: Long): Long {
+        val base = currentProfile.value?.currencyCode ?: return amountMinor
+        val code = accountCurrency.value[accountId] ?: return amountMinor
+        return Fx.toBase(amountMinor, code, base, rates.value)
+    }
+
+    /**
+     * Transactions with amounts converted to the base currency, for every total, chart and budget.
+     * With a single currency (the default) this is identical to [transactions].
+     */
+    val statsTransactions: StateFlow<List<TransactionWithCategory>> = combine(transactions, accountCurrency, rates, currentProfile) { t, cur, r, p ->
+        val base = p?.currencyCode
+        if (base == null || cur.values.all { it.equals(base, ignoreCase = true) }) t
+        else t.map { tx ->
+            val code = cur[tx.transaction.accountId] ?: base
+            if (code.equals(base, ignoreCase = true)) tx
+            else tx.copy(transaction = tx.transaction.copy(amountMinor = Fx.toBase(tx.transaction.amountMinor, code, base, r)))
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Sum of visible account balances, converted to the base currency. */
+    val netWorth: StateFlow<Long> = combine(accounts, balances, rates, currentProfile) { a, b, r, p ->
+        val base = p?.currencyCode ?: "USD"
+        a.filter { !it.archived }.sumOf { Fx.toBase(b[it.id] ?: 0L, it.currencyCode, base, r) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    val debts: StateFlow<List<DebtEntity>> = currentProfile
+        .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.debtsFor(p.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val debtPayments: StateFlow<List<DebtPaymentEntity>> = repo.debtPayments.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val goals: StateFlow<List<GoalEntity>> = currentProfile
+        .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.goalsFor(p.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val goalContributions: StateFlow<List<GoalContributionEntity>> = repo.goalContributions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun upsertDebt(d: DebtEntity) = viewModelScope.launch {
+        val pid = currentProfile.value?.id ?: return@launch
+        repo.upsertDebt(if (d.profileId == 0L) d.copy(profileId = pid) else d)
+    }
+    fun deleteDebt(d: DebtEntity) = viewModelScope.launch { repo.deleteDebt(d) }
+    fun addDebtPayment(debtId: Long, amountMinor: Long) = viewModelScope.launch { repo.addDebtPayment(debtId, amountMinor, java.time.LocalDate.now().toEpochDay()) }
+    fun deleteDebtPayment(p: DebtPaymentEntity) = viewModelScope.launch { repo.deleteDebtPayment(p) }
+
+    fun upsertGoal(g: GoalEntity) = viewModelScope.launch {
+        val pid = currentProfile.value?.id ?: return@launch
+        repo.upsertGoal(if (g.profileId == 0L) g.copy(profileId = pid) else g)
+    }
+    fun deleteGoal(g: GoalEntity) = viewModelScope.launch { repo.deleteGoal(g) }
+    fun addGoalContribution(goalId: Long, amountMinor: Long) = viewModelScope.launch { repo.addGoalContribution(goalId, amountMinor, java.time.LocalDate.now().toEpochDay()) }
+
+    fun putRate(code: String, micro: Long) = viewModelScope.launch { repo.putRate(code, micro) }
+    fun deleteRate(code: String) = viewModelScope.launch { repo.deleteRate(code) }
+    fun setAccountCurrency(accountId: Long, code: String) = viewModelScope.launch { repo.setAccountCurrency(accountId, code) }
+
+    suspend fun importReceipt(uri: android.net.Uri): String? = repo.importReceipt(getApplication(), uri)
+    fun receiptFile(name: String): java.io.File = java.io.File(repo.receiptsDir(getApplication()), name)
+    fun deleteReceiptFile(name: String) = repo.deleteReceiptFile(getApplication(), name)
 
     val appLock: StateFlow<Boolean> = repo.setting(LedgerRepository.KEY_APP_LOCK).map { it == "1" }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -93,6 +160,24 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val lastBackupAt: StateFlow<Long?> = repo.setting(LedgerRepository.KEY_LAST_BACKUP).map { it?.toLongOrNull() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val reminderTime: StateFlow<String?> = repo.setting(com.ledgerly.app.data.work.Notifier.KEY_REMINDER_TIME).map { it?.ifBlank { null } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val budgetAlerts: StateFlow<Boolean> = repo.setting(com.ledgerly.app.data.work.Notifier.KEY_BUDGET_ALERTS).map { it == "1" }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setReminderTime(time: String?) = viewModelScope.launch {
+        repo.putSetting(com.ledgerly.app.data.work.Notifier.KEY_REMINDER_TIME, time.orEmpty())
+        com.ledgerly.app.data.work.Notifier.scheduleReminder(getApplication(), time)
+    }
+
+    fun setBudgetAlerts(on: Boolean) = viewModelScope.launch {
+        repo.putSetting(com.ledgerly.app.data.work.Notifier.KEY_BUDGET_ALERTS, if (on) "1" else "0")
+        if (on) com.ledgerly.app.data.work.Notifier.checkBudgets(getApplication(), repo)
+    }
+
+    /** Set by the launcher shortcut, widget or reminder; the app root opens the Add sheet once. */
+    val pendingAdd = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     fun setAppLock(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_APP_LOCK, if (on) "1" else "0") }
     fun setSecureScreen(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_SECURE_SCREEN, if (on) "1" else "0") }
@@ -130,23 +215,27 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Transactions ----
 
-    fun addTransaction(type: TxType, amountMinor: Long, dateEpochDay: Long, note: String, categoryId: Long?, accountId: Long? = null) {
+    fun addTransaction(type: TxType, amountMinor: Long, dateEpochDay: Long, note: String, categoryId: Long?, accountId: Long? = null, receipt: String = "") {
         val profile = currentProfile.value ?: return
-        viewModelScope.launch { repo.saveTransaction(profile.id, type, amountMinor, dateEpochDay, note, categoryId, accountId) }
+        viewModelScope.launch {
+            repo.saveTransaction(profile.id, type, amountMinor, dateEpochDay, note, categoryId, accountId, receipt)
+            if (type == TxType.EXPENSE) com.ledgerly.app.data.work.Notifier.checkBudgets(getApplication(), repo)
+            com.ledgerly.app.widget.LedgerWidgets.refresh(getApplication())
+        }
     }
 
     // ---- Accounts, transfers, adjustments ----
 
-    fun upsertAccount(id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long) {
+    fun upsertAccount(id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long, currencyCode: String? = null) {
         val profile = currentProfile.value ?: return
-        viewModelScope.launch { repo.upsertAccount(profile.id, id, name, type, colorArgb, openingBalanceMinor) }
+        viewModelScope.launch { repo.upsertAccount(profile.id, id, name, type, colorArgb, openingBalanceMinor, currencyCode) }
     }
 
     suspend fun setAccountArchived(id: Long, archived: Boolean): Boolean = repo.setAccountArchived(id, archived)
 
-    fun addTransfer(fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String) {
+    fun addTransfer(fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String, toAmountMinor: Long? = null) {
         val profile = currentProfile.value ?: return
-        viewModelScope.launch { repo.addTransfer(profile.id, fromId, toId, amountMinor, dateEpochDay, note) }
+        viewModelScope.launch { repo.addTransfer(profile.id, fromId, toId, amountMinor, dateEpochDay, note, toAmountMinor) }
     }
 
     fun updateTransfer(t: TransferEntity) = viewModelScope.launch { repo.updateTransfer(t) }

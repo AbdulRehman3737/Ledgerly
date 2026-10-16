@@ -77,7 +77,7 @@ fun StatsScreen(
     onOpenCategory: (Long) -> Unit = {},
 ) {
     val c = LedgerTheme.colors
-    val txs by vm.transactions.collectAsStateWithLifecycle()
+    val txs by vm.statsTransactions.collectAsStateWithLifecycle()
     val currency = vm.currency()
 
     var periodType by rememberSaveable { mutableStateOf(PeriodType.THIS_MONTH) }
@@ -85,6 +85,7 @@ fun StatsScreen(
     var customEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     var showPeriodSheet by remember { mutableStateOf(false) }
     var selectedSlice by remember { mutableStateOf<Int?>(null) }
+    var showRecap by remember { mutableStateOf(false) }
 
     val period = Periods.of(periodType, customStart = customStart?.let(LocalDate::ofEpochDay), customEnd = customEnd?.let(LocalDate::ofEpochDay))
     val spent = Statistics.expense(txs, period)
@@ -121,6 +122,24 @@ fun StatsScreen(
                 SummaryTile("Earned", MoneyFormatter.compact(earned, currency), Modifier.weight(1f), valueColor = c.income)
                 SummaryTile("Saved", savedPct?.let { "$it%" } ?: "—", Modifier.weight(1f), valueColor = if ((savedPct ?: 0) < 0) c.expense else c.ink)
             }
+        }
+
+        val insights = com.ledgerly.app.domain.stats.InsightsEngine.generate(txs) { MoneyFormatter.format(it, currency) }
+        if (periodType == PeriodType.THIS_MONTH && insights.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("For you", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    insights.take(4).forEach { com.ledgerly.app.ui.components.InsightCard(it) }
+                }
+            }
+        }
+        item {
+            Text(
+                "Share " + YearMonth.from(period.start).format(DateTimeFormatter.ofPattern("MMMM")) + " recap",
+                style = MaterialTheme.typography.labelLarge,
+                color = c.secondary,
+                modifier = Modifier.padding(top = 14.dp).clip(CircleShape).clickable { showRecap = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+            )
         }
 
         // Spending pace (single-month periods)
@@ -173,6 +192,23 @@ fun StatsScreen(
                 }
             }
         }
+    }
+
+    if (showRecap) {
+        val m = YearMonth.from(period.start)
+        val mp = com.ledgerly.app.domain.time.Period(m.atDay(1), m.atEndOfMonth())
+        val monthTx = txs.filter { mp.contains(it.transaction.dateEpochDay) }
+        val lastDay = if (m == YearMonth.now()) LocalDate.now().dayOfMonth else m.lengthOfMonth()
+        val spendDays = monthTx.filter { it.transaction.type == TxType.EXPENSE }.map { it.transaction.dateEpochDay }.toSet().size
+        com.ledgerly.app.ui.components.RecapSheet(
+            month = m,
+            spent = Statistics.expense(txs, mp),
+            earned = Statistics.income(txs, mp),
+            top = Statistics.topCategories(txs, TxType.EXPENSE, 3, mp),
+            quietDays = (lastDay - spendDays).coerceAtLeast(0),
+            currency = currency,
+            onDismiss = { showRecap = false },
+        )
     }
 
     if (showPeriodSheet) {

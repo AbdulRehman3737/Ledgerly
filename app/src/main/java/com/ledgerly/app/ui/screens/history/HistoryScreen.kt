@@ -109,7 +109,10 @@ fun HistoryScreen(
 ) {
     val c = LedgerTheme.colors
     val haptics = LocalHapticFeedback.current
-    val allTxs by vm.transactions.collectAsStateWithLifecycle()
+    val allTxs by vm.statsTransactions.collectAsStateWithLifecycle()
+    // Writes must always use the stored rows, never the base-currency view used for display.
+    val rawTxs by vm.transactions.collectAsStateWithLifecycle()
+    val rawById = remember(rawTxs) { rawTxs.associate { it.transaction.id to it.transaction } }
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
     val allTransfers by vm.transfers.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -190,7 +193,8 @@ fun HistoryScreen(
 
     fun delete(tx: TransactionWithCategory) {
         vm.deleteTransaction(tx.transaction.id)
-        snack("Transaction deleted", "Undo") { vm.restoreTransaction(tx.transaction) }
+        val raw = rawById[tx.transaction.id] ?: tx.transaction
+        snack("Transaction deleted", "Undo") { vm.restoreTransaction(raw) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -207,10 +211,10 @@ fun HistoryScreen(
                     CircleIconButton(ImageVector.vectorResource(R.drawable.ph_tag_regular), "Change category", { showRecategorize = true })
                     Spacer(Modifier.width(8.dp))
                     CircleIconButton(ImageVector.vectorResource(R.drawable.ph_trash_regular), "Delete selected", {
-                        val gone = allTxs.filter { it.transaction.id in selection }
-                        gone.forEach { vm.deleteTransaction(it.transaction.id) }
+                        val gone = selection.mapNotNull { rawById[it] }
+                        gone.forEach { vm.deleteTransaction(it.id) }
                         selection = emptySet()
-                        snack("${gone.size} deleted", "Undo") { gone.forEach { vm.restoreTransaction(it.transaction) } }
+                        snack("${gone.size} deleted", "Undo") { gone.forEach { vm.restoreTransaction(it) } }
                     })
                 }
             } else {
@@ -400,8 +404,9 @@ fun HistoryScreen(
             RecategorizeSheet(
                 categories = categoriesAll.filter { it.type == types.first() && !it.archived },
                 onSelect = { cat ->
-                    chosen.forEach { vm.updateTransaction(it.transaction.copy(categoryId = cat.id)) }
-                    snack("Moved ${chosen.size} to ${cat.name}", "Undo") { chosen.forEach { vm.updateTransaction(it.transaction) } }
+                    val rawChosen = chosen.mapNotNull { rawById[it.transaction.id] }
+                    rawChosen.forEach { vm.updateTransaction(it.copy(categoryId = cat.id)) }
+                    snack("Moved ${rawChosen.size} to ${cat.name}", "Undo") { rawChosen.forEach { vm.updateTransaction(it) } }
                     selection = emptySet()
                     showRecategorize = false
                 },

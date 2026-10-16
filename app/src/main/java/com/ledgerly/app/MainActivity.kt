@@ -34,14 +34,27 @@ class MainActivity : FragmentActivity() {
     /** True until the user authenticates; re-armed after 30s in the background. */
     private val locked = mutableStateOf(true)
     private var stoppedAt = 0L
+    /** Bumped whenever the app is opened from "Add" (shortcut, widget, reminder). */
+    private val addRequests = mutableStateOf(0)
+
+    private fun handleIntent(intent: android.content.Intent?) {
+        if (intent?.action == com.ledgerly.app.data.work.Notifier.ACTION_ADD) addRequests.value++
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        handleIntent(intent)
         setContent {
             val vm: LedgerViewModel = viewModel()
+            LaunchedEffect(addRequests.value) { if (addRequests.value > 0) vm.pendingAdd.value = true }
             val theme by vm.themeMode.collectAsStateWithLifecycle()
             val appLock by vm.appLock.collectAsStateWithLifecycle()
             val secure by vm.secureScreen.collectAsStateWithLifecycle()

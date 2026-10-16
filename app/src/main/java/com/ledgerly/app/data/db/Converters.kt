@@ -34,4 +34,10 @@ class Converters {
 
     @TypeConverter
     fun stringToFrequency(value: String): Frequency = Frequency.valueOf(value)
+
+    @TypeConverter
+    fun debtDirectionToString(value: DebtDirection): String = value.name
+
+    @TypeConverter
+    fun stringToDebtDirection(value: String): DebtDirection = DebtDirection.valueOf(value)
 }

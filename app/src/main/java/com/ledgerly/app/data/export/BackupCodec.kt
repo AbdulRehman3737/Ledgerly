@@ -56,6 +56,7 @@ data class ParsedTransfer(
     val dateEpochDay: Long,
     val note: String,
     val createdAt: Long,
+    val toAmountMinor: Long? = null,
 )
 
 data class ParsedBudget(val categoryKey: String, val amountMinor: Long, val period: BudgetPeriod)
@@ -150,6 +151,7 @@ object BackupCodec {
                 t.fromAccountId?.let { j.put("from", accountName[it]) }
                 t.toAccountId?.let { j.put("to", accountName[it]) }
                 j.put("amount", t.amountMinor)
+                t.toAmountMinor?.let { j.put("to_amount", it) }
                 j.put("date", t.dateEpochDay)
                 j.put("note", t.note)
                 j.put("created_at", t.createdAt)
@@ -295,6 +297,7 @@ object BackupCodec {
                 dateEpochDay = tj.optLong("date", 0),
                 note = tj.optString("note", ""),
                 createdAt = tj.optLong("created_at", System.currentTimeMillis()),
+                toAmountMinor = if (tj.has("to_amount")) tj.optLong("to_amount") * amountFactor else null,
             )
         }
         return ParsedProfile(

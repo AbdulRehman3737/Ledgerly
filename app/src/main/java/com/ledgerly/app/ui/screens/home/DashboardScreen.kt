@@ -105,7 +105,7 @@ fun DashboardScreen(
     onNavigate: (String) -> Unit,
 ) {
     val profile by vm.currentProfile.collectAsStateWithLifecycle()
-    val txs by vm.transactions.collectAsStateWithLifecycle()
+    val txs by vm.statsTransactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -171,6 +171,11 @@ fun DashboardScreen(
                     currency = currency,
                     onOpen = { onNavigate("budgets") },
                 )
+            }
+
+            if (selectedMonth == YearMonth.now()) {
+                val insight = com.ledgerly.app.domain.stats.InsightsEngine.generate(txs) { com.ledgerly.app.domain.money.MoneyFormatter.format(it, currency) }.firstOrNull()
+                if (insight != null) item { com.ledgerly.app.ui.components.InsightCard(insight, Modifier.padding(top = 12.dp)) }
             }
 
             val top = Statistics.topCategories(txs, TxType.EXPENSE, 5, period)
@@ -434,7 +439,7 @@ private fun AccountsStrip(
                         CategoryTile(ImageVector.vectorResource(com.ledgerly.app.ui.screens.accounts.accountIcon(a.type)), categoryColor(a.colorArgb), size = 32.dp, iconSize = 17.dp)
                         Spacer(Modifier.height(10.dp))
                         Text(a.name, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1)
-                        MoneyText(balances[a.id] ?: 0L, currency, com.ledgerly.app.ui.theme.LedgerType.rowAmount, color = c.ink, mutedColor = c.meta)
+                        MoneyText(balances[a.id] ?: 0L, if (a.currencyCode.equals(currency.code, true)) currency else com.ledgerly.app.domain.money.Currencies.resolve(a.currencyCode), com.ledgerly.app.ui.theme.LedgerType.rowAmount, color = c.ink, mutedColor = c.meta)
                     }
                 }
             }

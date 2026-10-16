@@ -14,8 +14,13 @@ import androidx.room.TypeConverters
         AccountEntity::class,
         TransferEntity::class,
         RecurringRuleEntity::class,
+        DebtEntity::class,
+        DebtPaymentEntity::class,
+        GoalEntity::class,
+        GoalContributionEntity::class,
+        ExchangeRateEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -28,6 +33,9 @@ abstract class LedgerDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun transferDao(): TransferDao
     abstract fun recurringDao(): RecurringDao
+    abstract fun debtDao(): DebtDao
+    abstract fun goalDao(): GoalDao
+    abstract fun rateDao(): RateDao
 
     companion object {
         const val NAME = "ledgerly.db"

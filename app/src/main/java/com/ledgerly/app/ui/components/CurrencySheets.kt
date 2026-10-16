@@ -60,7 +60,7 @@ import com.ledgerly.app.ui.theme.LedgerTheme
 import java.util.Locale
 
 /** Sample amount used for live previews: −1,234,567.89 */
-private const val PREVIEW_MINOR = -123_456_789L
+private const val PREVIEW_MINOR = -1_234_567_890L // −1,234,567.89 at Money.SCALE = 1000
 
 /** Live preview line, e.g. "−Rs 1,356,174 · Rs 13.6 L". */
 fun formatPreview(currency: CurrencyInfo): String =
@@ -139,7 +139,7 @@ private fun CurrencyRow(code: String, info: CurrencyInfo, selected: Boolean, onC
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(info.name.replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1)
-            Text(MoneyFormatter.format(123_400, info), style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1)
+            Text(MoneyFormatter.format(1_234 * com.ledgerly.app.domain.money.Money.SCALE, info), style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1)
         }
         if (selected) Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), "Selected", tint = c.ink, modifier = Modifier.size(20.dp))
     }
@@ -272,8 +272,8 @@ fun CurrencyFormatSheet(
         )
     }
     pendingCode?.let { code ->
-        val from = MoneyFormatter.format(100_000, info)
-        val to = MoneyFormatter.format(100_000, Currencies.resolve(code, prefs))
+        val from = MoneyFormatter.format(1_000 * com.ledgerly.app.domain.money.Money.SCALE, info)
+        val to = MoneyFormatter.format(1_000 * com.ledgerly.app.domain.money.Money.SCALE, Currencies.resolve(code, prefs))
         AlertDialog(
             onDismissRequest = { pendingCode = null },
             containerColor = c.card,

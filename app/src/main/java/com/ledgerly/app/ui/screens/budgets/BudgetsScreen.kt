@@ -83,7 +83,7 @@ private data class BudgetLine(val budget: BudgetEntity, val category: CategoryEn
 @Composable
 fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
     val c = LedgerTheme.colors
-    val txs by vm.transactions.collectAsStateWithLifecycle()
+    val txs by vm.statsTransactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categories by vm.categoriesAll.collectAsStateWithLifecycle()
     val currency = vm.currency()

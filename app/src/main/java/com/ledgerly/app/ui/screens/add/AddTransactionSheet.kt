@@ -104,14 +104,19 @@ fun AddTransactionSheet(
     val c = LedgerTheme.colors
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val currency = vm.currency()
+    val baseCurrency = vm.currency()
+    val prefs = vm.formatPrefs.collectAsStateWithLifecycle().value
+    fun currencyOf(accountId: Long?): com.ledgerly.app.domain.money.CurrencyInfo =
+        vm.accounts.value.firstOrNull { it.id == accountId }?.currencyCode
+            ?.takeIf { !it.equals(baseCurrency.code, ignoreCase = true) }
+            ?.let { com.ledgerly.app.domain.money.Currencies.resolve(it, prefs) } ?: baseCurrency
     val allCategories by vm.categoriesActive.collectAsStateWithLifecycle()
     val txs by vm.transactions.collectAsStateWithLifecycle()
     val editId = editing?.transaction?.id
 
     var type by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.type ?: TxType.EXPENSE) }
     var raw by rememberSaveable(editId) {
-        mutableStateOf(if (editing != null) AmountExpression.fromMinor(editing.transaction.amountMinor, currency.decimals).raw else "")
+        mutableStateOf(if (editing != null) AmountExpression.fromMinor(editing.transaction.amountMinor, currencyOf(editing.transaction.accountId).decimals).raw else "")
     }
     val expression = AmountExpression(raw)
     var categoryId by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.categoryId ?: 0L) }
@@ -134,6 +139,15 @@ fun AddTransactionSheet(
         toAccountId = accounts.first { it.id != accountId }.id
     }
     var showAccountPicker by remember { mutableStateOf(false) }
+    var receivedText by rememberSaveable(editId) { mutableStateOf("") }
+    var receipt by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.receipt ?: "") }
+    val receiptPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) scope.launch { vm.importReceipt(uri)?.let { receipt = it } }
+    }
+    // Amounts are entered and stored in the chosen account's currency.
+    val currency = currencyOf(accountId)
     var editingNote by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAllCategories by remember { mutableStateOf(false) }
@@ -188,7 +202,10 @@ fun AddTransactionSheet(
         if (transferMode) {
             if (accountId == toAccountId) return reject("Pick two different accounts")
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            vm.addTransfer(accountId, toAccountId, minor, date.toEpochDay(), note.trim())
+            val toCur = currencyOf(toAccountId)
+            val received = if (toCur.code != currency.code) com.ledgerly.app.domain.money.Money.parse(receivedText.replace(toCur.decimalSeparator, '.'), toCur.decimals) else null
+            if (toCur.code != currency.code && received == null) return reject("Enter how much " + toCur.code + " arrived")
+            vm.addTransfer(accountId, toAccountId, minor, date.toEpochDay(), note.trim(), received)
             if (another) { raw = ""; note = ""; onSavedAnother?.invoke() } else { onSaved(); onDismiss() }
             return
         }
@@ -204,14 +221,16 @@ fun AddTransactionSheet(
                     dateEpochDay = date.toEpochDay(),
                     note = note.trim(),
                     accountId = accountId.takeIf { it != 0L } ?: editing.transaction.accountId,
+                    receipt = receipt,
                 ),
             )
         } else {
-            vm.addTransaction(type, minor, date.toEpochDay(), note.trim(), cat.id, accountId.takeIf { it != 0L })
+            vm.addTransaction(type, minor, date.toEpochDay(), note.trim(), cat.id, accountId.takeIf { it != 0L }, receipt)
         }
         if (another && editing == null) {
             raw = ""
             note = ""
+            receipt = ""
             onSavedAnother?.invoke()
         } else {
             onSaved()
@@ -280,6 +299,15 @@ fun AddTransactionSheet(
             if (transferMode) {
                 com.ledgerly.app.ui.screens.accounts.AccountPicker("From", accounts, accountId) { accountId = it }
                 com.ledgerly.app.ui.screens.accounts.AccountPicker("To", accounts, toAccountId) { toAccountId = it }
+                val toCur = currencyOf(toAccountId)
+                if (toCur.code != currency.code) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Received", style = MaterialTheme.typography.bodyMedium, color = c.meta)
+                        Spacer(Modifier.width(12.dp))
+                        BasicTextField(receivedText, { receivedText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), cursorBrush = SolidColor(c.ink), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        Text(toCur.code, style = MaterialTheme.typography.titleSmall, color = c.secondary)
+                    }
+                }
             } else LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(horizontal = 2.dp),
@@ -310,6 +338,17 @@ fun AddTransactionSheet(
                     MetaChip(ImageVector.vectorResource(R.drawable.ph_wallet_regular), accounts.firstOrNull { it.id == accountId }?.name ?: "Account", { showAccountPicker = true })
                 }
                 MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dateLabel(date), { showDatePicker = true })
+                if (!transferMode) {
+                    MetaChip(
+                        ImageVector.vectorResource(if (receipt.isBlank()) R.drawable.ph_receipt_regular else R.drawable.ph_check_regular),
+                        if (receipt.isBlank()) "Receipt" else "Receipt added",
+                        {
+                            receiptPicker.launch(
+                                androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                    )
+                }
                 MetaChip(
                     ImageVector.vectorResource(R.drawable.ph_note_pencil_regular),
                     note.ifBlank { "Add a note" },

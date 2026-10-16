@@ -31,4 +31,20 @@ class MigrationSqlExportTest {
         assertTrue(statements.any { it.contains("amountMinor = amountMinor * 10") })
         assertTrue(statements.none { it.contains("DROP TABLE", ignoreCase = true) })
     }
+
+    @Test
+    fun `export migration 3 to 4 sql`() {
+        val statements = mutableListOf<String>()
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL") statements += args!![0] as String
+            null
+        } as SupportSQLiteDatabase
+        MIGRATION_3_4.migrate(db)
+        val buildDir = listOf(File("build"), File("app/build")).first { it.exists() }
+        File(buildDir, "migration_3_4.sql").writeText(statements.joinToString(";\n", postfix = ";\n"))
+        assertTrue(statements.none { it.contains("DROP", ignoreCase = true) || it.startsWith("UPDATE") || it.startsWith("DELETE") })
+    }
 }

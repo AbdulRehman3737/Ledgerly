@@ -76,6 +76,10 @@ data class TransactionEntity(
     val createdAt: Long,
     /** Added in v3 by ALTER TABLE, so it carries no foreign key; integrity is kept in the repository. */
     @ColumnInfo(defaultValue = "0") val accountId: Long = 0,
+    /** v4: file name of a receipt photo in app-private storage (filesDir/receipts), or empty. */
+    @ColumnInfo(defaultValue = "") val receipt: String = "",
+    /** v4: space-separated lowercase tags without "#", e.g. "work trip". */
+    @ColumnInfo(defaultValue = "") val tags: String = "",
 )
 
 @Entity(
@@ -153,6 +157,8 @@ data class TransferEntity(
     val dateEpochDay: Long,
     val note: String = "",
     val createdAt: Long,
+    /** v4: amount received when the two accounts use different currencies (null = same as amountMinor). */
+    val toAmountMinor: Long? = null,
 )
 
 enum class Frequency { DAILY, WEEKLY, MONTHLY, YEARLY }
@@ -180,6 +186,78 @@ data class RecurringRuleEntity(
     val endEpochDay: Long?,
     val active: Boolean = true,
     val createdAt: Long,
+)
+
+enum class DebtDirection { LENT, BORROWED }
+
+/** Money lent to or borrowed from a person; settled through [DebtPaymentEntity] rows. */
+@Entity(
+    tableName = "debts",
+    foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["profileId"])],
+)
+data class DebtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val person: String,
+    val direction: DebtDirection,
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val dueEpochDay: Long?,
+    val note: String,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "debt_payments",
+    foreignKeys = [ForeignKey(entity = DebtEntity::class, parentColumns = ["id"], childColumns = ["debtId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["debtId"])],
+)
+data class DebtPaymentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val debtId: Long,
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "goals",
+    foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["profileId"])],
+)
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val name: String,
+    val icon: String,
+    val colorArgb: Long,
+    val targetMinor: Long,
+    val deadlineEpochDay: Long?,
+    val archived: Boolean = false,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "goal_contributions",
+    foreignKeys = [ForeignKey(entity = GoalEntity::class, parentColumns = ["id"], childColumns = ["goalId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["goalId"])],
+)
+data class GoalContributionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    /** Positive adds to the goal, negative withdraws from it. */
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val createdAt: Long,
+)
+
+/** Manual, offline exchange rate: 1 unit of [code] = [ratePerBaseMicro] / 1,000,000 units of the base currency. */
+@Entity(tableName = "exchange_rates")
+data class ExchangeRateEntity(
+    @PrimaryKey val code: String,
+    val ratePerBaseMicro: Long,
+    val updatedAt: Long,
 )
 
 @Entity(tableName = "app_settings")

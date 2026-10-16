@@ -83,6 +83,7 @@ import kotlinx.coroutines.launch
  * Settings (spec C8): grouped rows that open focused sheets — General, Money, Data, About —
  * and a separate danger zone that needs ERASE typed to wipe everything.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: LedgerViewModel,
@@ -97,6 +98,8 @@ fun SettingsScreen(
     val secureScreen by vm.secureScreen.collectAsStateWithLifecycle()
     val backupFolder by vm.backupFolder.collectAsStateWithLifecycle()
     val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
+    val reminderTime by vm.reminderTime.collectAsStateWithLifecycle()
+    val budgetAlerts by vm.budgetAlerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
@@ -109,6 +112,20 @@ fun SettingsScreen(
     var wipe by remember { mutableStateOf(false) }
 
     val toast: (String) -> Unit = { msg -> Toast.makeText(context.applicationContext, msg, Toast.LENGTH_LONG).show() }
+    var pickReminder by remember { mutableStateOf(false) }
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) afterPermission?.invoke() else toast("Notifications are off for Ledgerly in system settings.")
+        afterPermission = null
+    }
+    fun withNotifications(action: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            afterPermission = action
+            notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else action()
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -179,6 +196,8 @@ fun SettingsScreen(
         Group("General") {
             SettingRow(R.drawable.ph_currency_circle_dollar_regular, "Currency and format", formatPreview(currency)) { sheet = "currency" }
             LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_globe_regular, "Exchange rates", "For accounts in other currencies") { sheet = "rates" }
+            LedgerRule(startInset = 56.dp)
             SettingRow(
                 R.drawable.ph_circle_half_regular, "Appearance",
                 when (themeMode) { ThemeMode.SYSTEM -> "Match the system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
@@ -189,7 +208,20 @@ fun SettingsScreen(
             LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_repeat_regular, "Recurring", if (recurring.isEmpty()) "Rent, bills, salary — logged automatically" else "${recurring.count { it.active }} active") { onNavigate("recurring") }
             LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_hand_coins_duotone, "Debts", "Money you lent or borrowed") { onNavigate("debts") }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_piggy_bank_regular, "Goals", "Save towards something") { onNavigate("goals") }
+            LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_tag_regular, "Categories", "${categoriesAll.count { !it.archived }} in use · ${categoriesAll.count { it.archived }} hidden") { sheet = "categories" }
+        }
+        Group("Notifications") {
+            ToggleRow(R.drawable.ph_bell_regular, "Daily reminder", reminderTime?.let { "At $it, only if you haven't logged anything" } ?: "A gentle nudge to log the day", reminderTime != null) { on ->
+                if (on) withNotifications { pickReminder = true } else vm.setReminderTime(null)
+            }
+            LedgerRule(startInset = 56.dp)
+            ToggleRow(R.drawable.ph_warning_regular, "Budget alerts", "When a budget reaches 80% and 100%", budgetAlerts) { on ->
+                if (on) withNotifications { vm.setBudgetAlerts(true) } else vm.setBudgetAlerts(false)
+            }
         }
         Group("Security") {
             ToggleRow(R.drawable.ph_lock_simple_regular, "App lock", "Fingerprint, face or screen lock to open Ledgerly", appLock) { vm.setAppLock(it) }
@@ -274,7 +306,34 @@ fun SettingsScreen(
                 )
             }
         }
+        "rates" -> {
+            val rates by vm.rates.collectAsStateWithLifecycle()
+            com.ledgerly.app.ui.components.RatesSheet(
+                baseCode = currency.code,
+                foreignCodes = accounts.filter { !it.archived }.map { it.currencyCode.uppercase() }.distinct().filter { it != currency.code },
+                rates = rates,
+                onSave = { code, micro -> vm.putRate(code, micro) },
+                onDismiss = { sheet = null },
+            )
+        }
         "categories" -> CategoriesSheet(vm, categoriesAll, onDismiss = { sheet = null }, toast = toast)
+    }
+
+    if (pickReminder) {
+        val state = androidx.compose.material3.rememberTimePickerState(initialHour = 21, initialMinute = 0)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickReminder = false },
+            containerColor = c.card,
+            title = { Text("Remind me at", style = MaterialTheme.typography.headlineMedium, color = c.ink) },
+            text = { androidx.compose.material3.TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setReminderTime("%02d:%02d".format(state.hour, state.minute))
+                    pickReminder = false
+                }) { Text("Set", color = c.ink) }
+            },
+            dismissButton = { TextButton(onClick = { pickReminder = false }) { Text("Cancel", color = c.secondary) } },
+        )
     }
 
     if (wipe) EraseDialog(onConfirm = { vm.wipeAll(); wipe = false }, onDismiss = { wipe = false })
