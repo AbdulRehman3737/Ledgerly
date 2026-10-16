@@ -10,4 +10,5 @@
 *.apk
 *.aab
 app/build
-/schemas
+# Personal financial exports never belong in the repo
+MoneyManager_*.xlsx

@@ -105,4 +105,26 @@ object Statistics {
         }
         return sum
     }
+
+    /**
+     * Cumulative spend per day of [month] (index 0 = day 1). Stops at [throughDay] (inclusive)
+     * when given, so the current month's line ends today.
+     */
+    fun cumulativeDaily(
+        txs: List<TransactionWithCategory>,
+        type: TxType,
+        month: java.time.YearMonth,
+        throughDay: Int = month.lengthOfMonth(),
+    ): List<Long> {
+        val days = throughDay.coerceIn(0, month.lengthOfMonth())
+        val perDay = LongArray(days)
+        val first = month.atDay(1).toEpochDay()
+        for (t in txs) {
+            if (t.transaction.type != type) continue
+            val idx = (t.transaction.dateEpochDay - first).toInt()
+            if (idx in 0 until days) perDay[idx] += kotlin.math.abs(t.transaction.amountMinor)
+        }
+        var run = 0L
+        return perDay.map { run += it; run }
+    }
 }

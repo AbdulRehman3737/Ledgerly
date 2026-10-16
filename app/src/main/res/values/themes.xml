@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_bg">#0E5D45</color>
+    <color name="launcher_bg">#0B3A2D</color>
+    <color name="canvas">#F3F0E8</color>
 
     <style name="Theme.Ledgerly" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@color/launcher_bg</item>
+        <item name="android:windowBackground">@color/canvas</item>
+    </style>
+
+    <!-- Splash: the icon on the canvas color, in both themes. -->
+    <style name="Theme.Ledgerly.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/launcher_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Ledgerly</item>
     </style>
 </resources>

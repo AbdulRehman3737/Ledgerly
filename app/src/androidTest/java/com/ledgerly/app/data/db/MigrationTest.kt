@@ -1,0 +1,48 @@
+package com.ledgerly.app.data.db
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Harness for every Room migration. Each future migration adds a test here that seeds the
+ * previous schema, migrates, and asserts row counts and money sums are unchanged.
+ */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+
+    private val dbName = "migration-test.db"
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        LedgerDatabase::class.java,
+    )
+
+    @Test
+    fun currentSchemaOpensAndKeepsSums() {
+        helper.createDatabase(dbName, 2).apply {
+            execSQL("INSERT INTO profiles (id, name, icon, colorArgb, currencyCode, createdAt) VALUES (1, 'Ledger', 'wallet', 0, 'PKR', 0)")
+            execSQL("INSERT INTO categories (id, profileId, name, type, icon, colorArgb, isSystem, archived) VALUES (1, 1, 'Food', 'EXPENSE', 'food', 4278190080, 1, 0)")
+            execSQL("INSERT INTO transactions (profileId, categoryId, type, amountMinor, dateEpochDay, note, createdAt) VALUES (1, 1, 'EXPENSE', 122500, 20740, 'zero degree', 0)")
+            execSQL("INSERT INTO transactions (profileId, categoryId, type, amountMinor, dateEpochDay, note, createdAt) VALUES (1, 1, 'EXPENSE', 600000, 20741, 'cat food', 0)")
+            close()
+        }
+        val db = Room.databaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            LedgerDatabase::class.java,
+            dbName,
+        ).addMigrations(MIGRATION_1_2).build()
+        val cursor = db.openHelper.writableDatabase.query("SELECT COUNT(*), SUM(amountMinor) FROM transactions")
+        cursor.moveToFirst()
+        assertEquals(2, cursor.getInt(0))
+        assertEquals(722500L, cursor.getLong(1))
+        cursor.close()
+        db.close()
+    }
+}

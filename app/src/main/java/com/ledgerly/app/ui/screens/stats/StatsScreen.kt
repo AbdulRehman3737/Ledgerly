@@ -91,8 +91,8 @@ fun StatsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Analytics",
-                style = MaterialTheme.typography.titleLarge,
+                "Insights",
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
@@ -261,7 +261,7 @@ private fun CategoryCard(title: String, typeLabel: String, stats: List<CatStat>,
         val total = top.sumOf { it.amountMinor }
         Row(verticalAlignment = Alignment.CenterVertically) {
             DonutChart(
-                slices = top.map { DonutSlice(Color(it.category.colorArgb.toInt()), it.amountMinor.toFloat()) },
+                slices = top.map { DonutSlice(com.ledgerly.app.ui.components.categoryColor(it.category.colorArgb), it.amountMinor.toFloat()) },
                 modifier = Modifier.size(104.dp),
                 stroke = 15.dp,
             ) {
@@ -277,7 +277,7 @@ private fun CategoryCard(title: String, typeLabel: String, stats: List<CatStat>,
             Spacer(Modifier.width(18.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 top.forEach { stat ->
-                    val color = Color(stat.category.colorArgb.toInt())
+                    val color = com.ledgerly.app.ui.components.categoryColor(stat.category.colorArgb)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
                             Row(modifier = Modifier.fillMaxWidth()) {

@@ -68,6 +68,18 @@ import com.ledgerly.app.ui.theme.ExpenseRedDark
 import com.ledgerly.app.ui.theme.IncomeGreen
 import com.ledgerly.app.ui.theme.IncomeGreenDark
 import com.ledgerly.app.ui.theme.LightPrimary
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.ledgerly.app.R
+import com.ledgerly.app.ui.theme.LedgerTheme
+import com.ledgerly.app.ui.theme.LedgerType
+import com.ledgerly.app.ui.components.CircleIconButton
+import com.ledgerly.app.ui.components.HeroCard
+import com.ledgerly.app.ui.components.HeroStat
+import com.ledgerly.app.ui.components.MoneyText
+import com.ledgerly.app.domain.money.MoneyFormatter
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -93,27 +105,26 @@ fun DashboardScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            MonthHeader(
+            HomeTopBar(
                 selected = selectedMonth,
-                onPrev = { selectedMonthKey = selectedMonth.minusMonths(1).toString() },
-                onNext = { selectedMonthKey = selectedMonth.plusMonths(1).toString() },
                 onLabelClick = { showMonthSheet = true },
+                onSettings = { onNavigate("settings") },
             )
         }
 
         if (profile != null) {
             item {
-                BalanceCard(
+                Column { BalanceCard(
                     selectedMonth = selectedMonth,
                     period = period,
                     txs = txs,
                     budgets = budgets,
                     currency = currency,
-                )
+                ) }
             }
 
             item {
@@ -167,32 +178,40 @@ fun DashboardScreen(
     }
 }
 
+/** Italic serif month switcher on the left, settings gear on the right (spec C8 Home). */
 @Composable
-private fun MonthHeader(
+private fun HomeTopBar(
     selected: YearMonth,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
     onLabelClick: () -> Unit,
+    onSettings: () -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onPrev) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
+    val c = LedgerTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "Choose month", onClick = onLabelClick)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val label = if (selected.year == YearMonth.now().year) selected.format(DateTimeFormatter.ofPattern("MMMM"))
+            else selected.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+            Text(label, style = LedgerType.monthTitle, color = c.ink, maxLines = 1)
+            Icon(ImageVector.vectorResource(R.drawable.ph_caret_down_regular), null, tint = c.meta, modifier = Modifier.size(14.dp))
         }
-        TextButton(onClick = onLabelClick, modifier = Modifier.weight(1f)) {
-            Text(
-                selected.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onNext) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
-        }
+        CircleIconButton(ImageVector.vectorResource(R.drawable.ph_gear_six_regular), "Settings", onSettings)
     }
 }
 
+/**
+ * Home hero (spec C7): spent this month, pace vs last month, and three stats. The all-time
+ * balance moves to the "Net worth" row below, so the header month and hero always agree.
+ */
 @Composable
 private fun BalanceCard(
     selectedMonth: YearMonth,
@@ -201,72 +220,59 @@ private fun BalanceCard(
     budgets: List<BudgetEntity>,
     currency: CurrencyInfo,
 ) {
-    // All-time balance — the absolute total amount left, across the whole ledger.
-    val allTimeIncome = Statistics.income(txs)
-    val allTimeExpense = Statistics.expense(txs)
-    val allTimeTotal = (allTimeIncome - allTimeExpense).coerceAtLeast(0)
+    val c = LedgerTheme.colors
+    val now = YearMonth.now()
+    val isCurrent = selectedMonth == now
+    val daysInMonth = selectedMonth.lengthOfMonth()
+    val elapsed = if (isCurrent) java.time.LocalDate.now().dayOfMonth else daysInMonth
+    val thisSeries = remember(txs, selectedMonth, elapsed) { Statistics.cumulativeDaily(txs, TxType.EXPENSE, selectedMonth, elapsed) }
+    val lastMonth = selectedMonth.minusMonths(1)
+    val lastSeries = remember(txs, lastMonth) { Statistics.cumulativeDaily(txs, TxType.EXPENSE, lastMonth) }
 
-    // This month's figures.
-    val thisIncome = Statistics.income(txs, period)
-    val thisExpense = Statistics.expense(txs, period)
-    val overallBudget = budgets.firstOrNull { it.categoryId == null }?.amountMinor
-    val hasOverall = overallBudget != null && overallBudget > 0
-    val monthLeft = if (hasOverall) (overallBudget!! - thisExpense) else (thisIncome - thisExpense)
+    val spent = thisSeries.lastOrNull() ?: 0L
+    val earned = Statistics.income(txs, period)
+    val lastAtSameDay = lastSeries.getOrNull((elapsed - 1).coerceAtMost(lastSeries.lastIndex)) ?: 0L
+    val deltaPct = if (lastAtSameDay > 0) ((spent - lastAtSameDay) * 100 / lastAtSameDay) else null
+    val lastLabel = lastMonth.format(DateTimeFormatter.ofPattern("MMM"))
+    val deltaLabel = deltaPct?.let { "${kotlin.math.abs(it)}% vs $lastLabel" }
 
-    val heroOn = Color.White
-    val heroBg = LightPrimary
-    val monthLabel = selectedMonth.format(DateTimeFormatter.ofPattern("MMM yyyy")).uppercase()
-
-    LedgerHeroPanel(background = heroBg) {
-        Text(
-            "Balance · all time",
-            style = MaterialTheme.typography.labelLarge,
-            color = heroOn.copy(alpha = 0.75f),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = Money.format(animatedLong(allTimeTotal), currency),
-            style = MaterialTheme.typography.displayLarge,
-            color = heroOn,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (hasOverall) "Left to spend · $monthLabel  ${Money.format(monthLeft, currency)}"
-            else "THIS MONTH · $monthLabel  ${Money.format(monthLeft, currency)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = if (monthLeft < 0) Color(0xFFFFC2B4) else heroOn.copy(alpha = 0.7f),
-        )
-        if (hasOverall) {
-            Spacer(Modifier.height(12.dp))
-            FractionBar(
-                fraction = thisExpense.toFloat() / overallBudget!!.toFloat(),
-                color = if (thisExpense > overallBudget) Color(0xFFFF9E8C) else Color(0xFFBFF0D8),
-                height = 4.dp,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = heroOn.copy(alpha = 0.2f))
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            BalanceStat("Income · all time", allTimeIncome, currency, Modifier.weight(1f))
-            BalanceStat("Spent · all time", allTimeExpense, currency, Modifier.weight(1f))
+    val overall = budgets.firstOrNull { it.categoryId == null }?.amountMinor?.takeIf { it > 0 }
+    val dailyAvg = if (elapsed > 0) spent / elapsed else 0L
+    val stats = buildList {
+        add(HeroStat("Earned", MoneyFormatter.format(earned, currency)))
+        add(HeroStat("Daily avg", MoneyFormatter.format(dailyAvg, currency)))
+        when {
+            overall != null -> add(HeroStat("Left to spend", MoneyFormatter.format(overall - spent, currency)))
+            isCurrent -> add(HeroStat("On pace for", MoneyFormatter.compact(dailyAvg * daysInMonth, currency)))
+            else -> add(HeroStat("Net", MoneyFormatter.format(earned - spent, currency)))
         }
     }
-}
 
-@Composable
-private fun BalanceStat(label: String, amount: Long, currency: CurrencyInfo, modifier: Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            label.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.65f),
-        )
-        Text(
-            Money.format(amount, currency),
+    HeroCard(
+        eyebrow = if (isCurrent) "Spent this month" else "Spent in ${selectedMonth.format(DateTimeFormatter.ofPattern("MMMM"))}",
+        amountMinor = spent,
+        currency = currency,
+        thisMonth = thisSeries,
+        lastMonth = lastSeries,
+        daysInMonth = daysInMonth,
+        deltaLabel = deltaLabel,
+        deltaDown = (deltaPct ?: 0) <= 0,
+        stats = stats,
+    )
+
+    // Net worth: the true all-time balance, never clamped (a negative balance is real information).
+    val balance = Statistics.income(txs) - Statistics.expense(txs)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Net worth", style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
+        MoneyText(
+            amountMinor = balance,
+            currency = currency,
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            maxLines = 1,
+            color = if (balance < 0) c.expense else c.ink,
+            mutedColor = c.secondary,
         )
     }
 }
@@ -290,19 +296,18 @@ private fun RecentActivityCard(
         )
         return
     }
-    LedgerSection {
-        LedgerHeader(title = "Recent activity", actionLabel = "See all", onAction = onSeeAll)
-        Column {
+    Column {
+        com.ledgerly.app.ui.components.SectionHeader(title = "Recent", actionLabel = "See all", onAction = onSeeAll, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+        com.ledgerly.app.ui.components.ListGroup {
             txs.take(5).forEachIndexed { index, tx ->
                 TransactionRow(
                     tx = tx,
                     currency = currency,
-                    darkTheme = darkTheme,
                     onClick = { onEdit(tx) },
                     bordered = false,
                     showDate = true,
+                    showDivider = index > 0,
                 )
-                if (index < 4) LedgerRule()
             }
         }
     }
@@ -380,7 +385,7 @@ private fun TopCategoriesCard(top: List<CatStat>, currency: CurrencyInfo) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val max = top.first().amountMinor.coerceAtLeast(1)
             top.forEach { stat ->
-                val color = Color(stat.category.colorArgb.toInt())
+                val color = com.ledgerly.app.ui.components.categoryColor(stat.category.colorArgb)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -439,7 +444,7 @@ private fun BudgetsOverviewCard(
                 val color = when {
                     over -> MaterialTheme.colorScheme.error
                     fraction > 0.8f -> if (darkTheme) AmberWarnDark else AmberWarn
-                    else -> Color(cat.colorArgb.toInt())
+                    else -> com.ledgerly.app.ui.components.categoryColor(cat.colorArgb)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

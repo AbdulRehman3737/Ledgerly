@@ -1,200 +1,223 @@
 package com.ledgerly.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.ledgerly.app.R
 
-// Display numerals set in a serif for an elegant, editorial money feel.
-private val LedgerSerif = FontFamily.Serif
+// ---------------------------------------------------------------------------------------------
+// Fonts: Instrument Serif for display (>= 28sp only), Geist for everything else.
+// ---------------------------------------------------------------------------------------------
+
+val InstrumentSerif = FontFamily(
+    Font(R.font.instrument_serif_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun geist(weight: Int) = Font(
+    R.font.geist_variable,
+    weight = FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+)
+
+val Geist = FontFamily(geist(400), geist(500), geist(600))
+
+private const val NUMERIC = "tnum, lnum"
+
+private fun sans(size: Float, line: Float, weight: Int, tracking: Float = if (size >= 15f) -0.2f else 0f) = TextStyle(
+    fontFamily = Geist,
+    fontWeight = FontWeight(weight),
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.sp,
+    fontFeatureSettings = NUMERIC,
+)
+
+private fun serif(size: Float, line: Float, tracking: Float, style: FontStyle = FontStyle.Normal) = TextStyle(
+    fontFamily = InstrumentSerif,
+    fontWeight = FontWeight.Normal,
+    fontStyle = style,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.sp,
+    fontFeatureSettings = "lnum",
+)
 
 private val AppTypography = Typography(
-    // Large hero figures — the ledger "grand total".
-    displayLarge = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 56.sp,
-        lineHeight = 60.sp,
-        letterSpacing = (-1.5).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    displayMedium = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 44.sp,
-        lineHeight = 50.sp,
-        letterSpacing = (-1).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    displaySmall = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-1).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    titleLarge = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    titleMedium = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    titleSmall = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    labelLarge = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 1.2.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    labelMedium = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.9.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    bodySmall = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        letterSpacing = 0.1.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    labelSmall = TextStyle(
-        fontFamily = LedgerSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.6.sp,
-        fontFeatureSettings = "tnum",
-    ),
+    displayLarge = serif(60f, 60f, -1.5f),      // hero amount
+    displayMedium = serif(44f, 48f, -1f),
+    displaySmall = serif(36f, 40f, -0.5f),      // screen titles
+    headlineLarge = serif(32f, 36f, -0.5f),
+    headlineMedium = serif(28f, 32f, -0.3f),    // sheet titles, empty-state titles
+    headlineSmall = serif(30f, 36f, -0.4f),
+    titleLarge = sans(20f, 26f, 500),           // amountLarge
+    titleMedium = sans(15f, 20f, 600),          // section titles
+    titleSmall = sans(14.5f, 20f, 500, -0.1f),  // row titles
+    bodyLarge = sans(15f, 22f, 400),
+    bodyMedium = sans(14f, 20f, 400, 0f),
+    bodySmall = sans(12.5f, 17f, 400),          // meta
+    labelLarge = sans(15f, 20f, 500),           // buttons
+    labelMedium = sans(12f, 15f, 500),
+    labelSmall = sans(11f, 14f, 500),           // tab labels, axes
 )
 
-// Sharper, less bubbly radii: corners stay small; large panels get gentle top radius only.
+/** Styles that have no Material slot. */
+@Immutable
+object LedgerType {
+    val heroAmount: TextStyle get() = AppTypography.displayLarge
+    val sheetAmount: TextStyle = serif(78f, 78f, -2f)
+    val screenTitle: TextStyle get() = AppTypography.displaySmall
+    val monthTitle: TextStyle = serif(28f, 32f, -0.3f, FontStyle.Italic)
+    val rowAmount: TextStyle = sans(14.5f, 20f, 500, -0.2f)
+    val keypadDigit: TextStyle = sans(25f, 30f, 400, 0f)
+    fun scaled(style: TextStyle, factor: Float): TextUnit = (style.fontSize.value * factor).sp
+}
+
+// ---------------------------------------------------------------------------------------------
+// Colors
+// ---------------------------------------------------------------------------------------------
+
+@Immutable
+data class LedgerColors(
+    val isDark: Boolean,
+    val canvas: Color,
+    val card: Color,
+    val fill: Color,
+    val fillHigh: Color,
+    val hairline: Color,
+    val outlineSoft: Color,
+    val ink: Color,
+    val secondary: Color,
+    val meta: Color,
+    val action: Color,
+    val onAction: Color,
+    val pine: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val heroTop: Color,
+    val heroBottom: Color,
+    val onHero: Color,
+    val heroMuted: Color,
+    val champagne: Color,
+    val income: Color,
+    val expense: Color,
+    val warning: Color,
+    val incomeContainer: Color,
+    val expenseContainer: Color,
+)
+
+val LightLedgerColors = LedgerColors(
+    isDark = false,
+    canvas = LightCanvas, card = LightCard, fill = LightFill, fillHigh = LightFillHigh,
+    hairline = LightHairline, outlineSoft = LightOutlineSoft,
+    ink = LightInk, secondary = LightSecondaryText, meta = LightMeta,
+    action = LightAction, onAction = LightOnAction,
+    pine = LightPine, primaryContainer = LightPrimaryContainer, onPrimaryContainer = LightOnPrimaryContainer,
+    heroTop = LightHeroTop, heroBottom = LightHeroBottom, onHero = LightOnHero, heroMuted = LightHeroMuted,
+    champagne = Champagne,
+    income = LightIncome, expense = LightExpense, warning = LightWarning,
+    incomeContainer = LightIncomeContainer, expenseContainer = LightExpenseContainer,
+)
+
+val DarkLedgerColors = LedgerColors(
+    isDark = true,
+    canvas = DarkCanvas, card = DarkCard, fill = DarkFill, fillHigh = DarkFillHigh,
+    hairline = DarkHairline, outlineSoft = DarkOutlineSoft,
+    ink = DarkInk, secondary = DarkSecondaryText, meta = DarkMeta,
+    action = DarkAction, onAction = DarkOnAction,
+    pine = DarkPine, primaryContainer = DarkPrimaryContainer, onPrimaryContainer = DarkOnPrimaryContainer,
+    heroTop = DarkHeroTop, heroBottom = DarkHeroBottom, onHero = DarkOnHero, heroMuted = DarkHeroMuted,
+    champagne = Champagne,
+    income = DarkIncome, expense = DarkExpense, warning = DarkWarning,
+    incomeContainer = DarkIncomeContainer, expenseContainer = DarkExpenseContainer,
+)
+
+private val LocalLedgerColors = staticCompositionLocalOf { LightLedgerColors }
+
+object LedgerTheme {
+    val colors: LedgerColors
+        @Composable @ReadOnlyComposable get() = LocalLedgerColors.current
+}
+
+private fun scheme(c: LedgerColors) = if (c.isDark) {
+    darkColorScheme(
+        primary = c.pine, onPrimary = c.onAction,
+        primaryContainer = c.primaryContainer, onPrimaryContainer = c.onPrimaryContainer,
+        secondary = c.secondary, onSecondary = c.card,
+        secondaryContainer = c.fill, onSecondaryContainer = c.ink,
+        tertiary = c.champagne, onTertiary = c.onAction,
+        tertiaryContainer = c.fillHigh, onTertiaryContainer = c.ink,
+        background = c.canvas, onBackground = c.ink,
+        surface = c.card, onSurface = c.ink,
+        surfaceVariant = c.fill, onSurfaceVariant = c.secondary,
+        surfaceTint = Color.Transparent,
+        outline = c.meta, outlineVariant = Color(0xFF2A2824),
+        surfaceContainerLowest = c.canvas, surfaceContainerLow = c.card,
+        surfaceContainer = c.fill, surfaceContainerHigh = c.fillHigh, surfaceContainerHighest = c.fillHigh,
+        inverseSurface = c.ink, inverseOnSurface = c.card, inversePrimary = LightPine,
+        error = c.expense, onError = c.onAction,
+        errorContainer = c.expenseContainer, onErrorContainer = c.ink,
+        scrim = Color.Black,
+    )
+} else {
+    lightColorScheme(
+        primary = c.pine, onPrimary = c.card,
+        primaryContainer = c.primaryContainer, onPrimaryContainer = c.onPrimaryContainer,
+        secondary = c.secondary, onSecondary = c.card,
+        secondaryContainer = c.fill, onSecondaryContainer = c.ink,
+        tertiary = Color(0xFF7A5B32), onTertiary = c.card,
+        tertiaryContainer = c.fillHigh, onTertiaryContainer = c.ink,
+        background = c.canvas, onBackground = c.ink,
+        surface = c.card, onSurface = c.ink,
+        surfaceVariant = c.fill, onSurfaceVariant = c.secondary,
+        surfaceTint = Color.Transparent,
+        outline = c.meta, outlineVariant = Color(0xFFE6E0D4),
+        surfaceContainerLowest = c.card, surfaceContainerLow = c.card,
+        surfaceContainer = c.fill, surfaceContainerHigh = c.fillHigh, surfaceContainerHighest = c.fillHigh,
+        inverseSurface = c.ink, inverseOnSurface = c.card, inversePrimary = DarkPine,
+        error = c.expense, onError = c.card,
+        errorContainer = c.expenseContainer, onErrorContainer = c.ink,
+        scrim = Color.Black,
+    )
+}
+
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp),
-)
-
-private val LightColors = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = LightOnPrimary,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = LightSecondary,
-    onSecondary = LightOnSecondary,
-    secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnSecondaryContainer,
-    tertiary = LightTertiary,
-    onTertiary = LightOnTertiary,
-    tertiaryContainer = LightTertiaryContainer,
-    onTertiaryContainer = LightOnTertiaryContainer,
-    background = LightBackground,
-    onBackground = LightOnSurface,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    outline = LightOutline,
-    outlineVariant = Color(0xFFE1DAC9),
-    surfaceContainer = LightSurfaceContainer,
-    surfaceContainerLow = Color(0xFFFBF7EE),
-    surfaceContainerLowest = Color(0xFFFFFDF8),
-    surfaceContainerHigh = Color(0xFFE7E0D0),
-    surfaceContainerHighest = Color(0xFFD5CDBA),
-    error = LightError,
-)
-
-private val DarkColors = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = DarkSecondary,
-    onSecondary = DarkOnSecondary,
-    secondaryContainer = DarkSecondaryContainer,
-    onSecondaryContainer = DarkOnSecondaryContainer,
-    tertiary = DarkTertiary,
-    onTertiary = DarkOnTertiary,
-    tertiaryContainer = DarkTertiaryContainer,
-    onTertiaryContainer = DarkOnTertiaryContainer,
-    background = DarkBackground,
-    onBackground = DarkOnSurface,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    outline = DarkOutline,
-    outlineVariant = Color(0xFF3A362E),
-    surfaceContainer = DarkSurfaceContainer,
-    surfaceContainerLow = Color(0xFF1E1C17),
-    surfaceContainerLowest = Color(0xFF11100C),
-    surfaceContainerHigh = DarkSurfaceContainerHigh,
-    surfaceContainerHighest = Color(0xFF3A362E),
-    error = DarkError,
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 @Composable
 fun LedgerlyTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    val colors = if (darkTheme) DarkLedgerColors else LightLedgerColors
+    CompositionLocalProvider(LocalLedgerColors provides colors) {
+        MaterialTheme(
+            colorScheme = scheme(colors),
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }

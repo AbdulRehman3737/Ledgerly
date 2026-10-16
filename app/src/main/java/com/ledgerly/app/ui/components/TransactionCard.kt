@@ -4,131 +4,163 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ledgerly.app.data.db.TransactionWithCategory
 import com.ledgerly.app.domain.icons.IconCatalog
+import com.ledgerly.app.domain.model.TxType
 import com.ledgerly.app.domain.money.CurrencyInfo
-import com.ledgerly.app.domain.money.Money
-import com.ledgerly.app.ui.theme.ExpenseRed
-import com.ledgerly.app.ui.theme.ExpenseRedDark
-import com.ledgerly.app.ui.theme.IncomeGreen
-import com.ledgerly.app.ui.theme.IncomeGreenDark
+import com.ledgerly.app.domain.money.MoneyFormatter
+import com.ledgerly.app.domain.money.SignMode
+import com.ledgerly.app.ui.theme.LedgerTheme
+import com.ledgerly.app.ui.theme.LedgerType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Locale
 
+/**
+ * Category tile (spec C3): smooth-corner square, vertical tint gradient, hairline ring,
+ * duotone icon in the full category color.
+ */
+@Composable
+fun CategoryTile(
+    icon: ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 21.dp,
+    selected: Boolean = false,
+) {
+    val c = LedgerTheme.colors
+    val shape = if (size >= 46.dp) LedgerShapes.PickerTile else LedgerShapes.Tile
+    val top = if (c.isDark) 0.22f else 0.20f
+    val bottom = if (c.isDark) 0.12f else 0.10f
+    Box(
+        modifier = modifier
+            .then(if (selected) Modifier.border(2.dp, c.ink, SmoothRoundedShape(17.dp)).padding(4.dp) else Modifier)
+            .size(size)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(color.copy(alpha = top).compositeOn(c.card), color.copy(alpha = bottom).compositeOn(c.card))))
+            .border(0.5.dp, color.copy(alpha = 0.22f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(iconSize))
+    }
+}
+
+private fun Color.compositeOn(bg: Color): Color = Color(
+    red = red * alpha + bg.red * (1 - alpha),
+    green = green * alpha + bg.green * (1 - alpha),
+    blue = blue * alpha + bg.blue * (1 - alpha),
+    alpha = 1f,
+)
+
+/** A card holding rows separated by inset hairlines (spec C7 ListGroup). */
+@Composable
+fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().ledgerCard(), content = content)
+}
+
+/**
+ * Transaction row (spec C7): note-first title, "Category · date" subtitle, typeset amount.
+ * Expenses are ink with a true minus; only income is colored.
+ *
+ * @param bordered when true the row stands alone on its own card surface.
+ */
 @Composable
 fun TransactionRow(
     tx: TransactionWithCategory,
     currency: CurrencyInfo,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    darkTheme: Boolean,
+    darkTheme: Boolean = LedgerTheme.colors.isDark,
     bordered: Boolean = true,
     showDate: Boolean = false,
+    showDivider: Boolean = false,
 ) {
-    val isIncome = tx.transaction.type == com.ledgerly.app.domain.model.TxType.INCOME
-    val accent = if (isIncome) {
-        if (darkTheme) IncomeGreenDark else IncomeGreen
-    } else {
-        if (darkTheme) ExpenseRedDark else ExpenseRed
-    }
-    val bg = if (isIncome) {
-        if (darkTheme) Color(0xFF12311F) else Color(0xFFE9F3E8)
-    } else {
-        if (darkTheme) Color(0xFF331B18) else Color(0xFFF7E7E0)
-    }
-    val shape = RoundedCornerShape(10.dp)
-    val name = tx.category?.name ?: "Unknown"
-    val note = tx.transaction.note
-
-    val surfaceModifier = if (bordered) {
-        Modifier
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, accent.copy(alpha = if (isIncome) 0.45f else 0.4f), shape)
-    } else {
-        Modifier
+    val c = LedgerTheme.colors
+    val isIncome = tx.transaction.type == TxType.INCOME
+    val categoryName = tx.category?.name ?: "Uncategorized"
+    val note = tx.transaction.note.trim()
+    val title = note.ifEmpty { categoryName }
+    val subtitle = buildList {
+        if (note.isNotEmpty()) add(categoryName) else if (isIncome) add("Income")
+        if (showDate) add(dayLabel(tx.transaction.dateEpochDay))
+    }.joinToString(" · ")
+    val tint = tx.category?.let { categoryColor(it.colorArgb) } ?: c.meta
+    val amountColor = if (isIncome) c.income else c.ink
+    val spoken = buildString {
+        append(if (isIncome) "Income, " else "Expense, ")
+        append(MoneyFormatter.format(kotlin.math.abs(tx.transaction.amountMinor), currency, SignMode.NONE))
+        append(", ").append(categoryName)
+        if (note.isNotEmpty()) append(", ").append(note)
+        append(", ").append(dayLabel(tx.transaction.dateEpochDay))
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(surfaceModifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = if (bordered) 12.dp else 0.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconCircle(
-            icon = IconCatalog.vector(tx.category?.icon),
-            color = accent,
-            size = 36.dp,
-            iconSize = 18.dp,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+    val base = if (bordered) modifier.fillMaxWidth().ledgerCard() else modifier.fillMaxWidth()
+    Column(base) {
+        if (showDivider) LedgerRule(startInset = 68.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open transaction", onClick = onClick) else Modifier)
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 14.dp, vertical = 11.dp)
+                .clearAndSetSemantics { contentDescription = spoken },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            CategoryTile(icon = IconCatalog.vectorFor(tx.category?.icon, tx.category?.name), color = tint)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            MoneyText(
+                amountMinor = if (isIncome) kotlin.math.abs(tx.transaction.amountMinor) else -kotlin.math.abs(tx.transaction.amountMinor),
+                currency = currency,
+                style = LedgerType.rowAmount,
+                color = amountColor,
+                mutedColor = if (isIncome) c.income.copy(alpha = 0.75f) else c.meta,
+                sign = SignMode.ALWAYS,
             )
-            if (showDate) {
-                Text(
-                    text = dayLabel(tx.transaction.dateEpochDay),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            if (note.isNotBlank()) {
-                Text(
-                    text = note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-        Text(
-            text = if (isIncome) Money.format(Money.abs(tx.transaction.amountMinor), currency)
-            else "-" + Money.format(Money.abs(tx.transaction.amountMinor), currency),
-            style = MaterialTheme.typography.titleMedium,
-            color = accent,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-        )
     }
 }
 
-private fun dayLabel(epochDay: Long): String {
+fun dayLabel(epochDay: Long): String {
     val date = LocalDate.ofEpochDay(epochDay)
     val today = LocalDate.now()
-    return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    return when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.year == today.year && date.isAfter(today.minusDays(7)) -> date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
+        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
+        else -> date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
     }
 }

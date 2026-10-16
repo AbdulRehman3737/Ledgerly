@@ -126,7 +126,7 @@ fun BudgetsScreen(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Budgets",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f),
                 )
@@ -300,7 +300,7 @@ private fun BudgetCard(
         over -> MaterialTheme.colorScheme.error
         fraction > 0.8f -> AmberWarn
         isOverall -> MaterialTheme.colorScheme.primary
-        else -> Color(cat!!.colorArgb.toInt())
+        else -> com.ledgerly.app.ui.components.categoryColor(cat!!.colorArgb)
     }
     val remaining = limit - spent
 
@@ -322,8 +322,8 @@ private fun BudgetCard(
                 )
             } else {
                 IconCircle(
-                    icon = IconCatalog.vector(cat!!.icon),
-                    color = Color(cat.colorArgb.toInt()),
+                    icon = IconCatalog.vectorFor(cat!!.icon, cat!!.name),
+                    color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
                     size = 42.dp,
                     iconSize = 21.dp,
                 )
@@ -468,8 +468,8 @@ private fun BudgetSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconCircle(
-                            icon = IconCatalog.vector(cat.icon),
-                            color = Color(cat.colorArgb.toInt()),
+                            icon = IconCatalog.vectorFor(cat.icon, cat.name),
+                            color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
                             size = 34.dp,
                             iconSize = 17.dp,
                         )

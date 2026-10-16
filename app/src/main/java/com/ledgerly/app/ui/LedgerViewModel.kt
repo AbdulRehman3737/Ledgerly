@@ -12,11 +12,13 @@ import com.ledgerly.app.data.repository.ImportReport
 import com.ledgerly.app.data.repository.LedgerRepository
 import com.ledgerly.app.domain.money.Currencies
 import com.ledgerly.app.domain.money.CurrencyInfo
+import com.ledgerly.app.domain.money.FormatPrefs
 import com.ledgerly.app.domain.model.ThemeMode
 import com.ledgerly.app.domain.model.TxType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -61,7 +63,17 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.budgetsFor(p.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    fun currency(): CurrencyInfo = Currencies.fromCode(currentProfile.value?.currencyCode)
+    val formatPrefs: StateFlow<FormatPrefs> = repo.formatPrefs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FormatPrefs())
+
+    /** The resolved display currency; recomputed whenever the code or format preferences change. */
+    val currencyState: StateFlow<CurrencyInfo> = combine(currentProfile, formatPrefs) { p, prefs ->
+        Currencies.resolve(p?.currencyCode, prefs)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Currencies.resolve(null))
+
+    fun currency(): CurrencyInfo = currencyState.value
+
+    fun setFormatPrefs(prefs: FormatPrefs) = viewModelScope.launch { repo.setFormatPrefs(prefs) }
 
     // ---- Settings ----
 

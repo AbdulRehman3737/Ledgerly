@@ -28,19 +28,14 @@ object Money {
         return DecimalFormat(pattern, symbols)
     }
 
-    /** Formats a minor-unit value with currency symbol, e.g. "$1,234.56" or "Rs 1,234". */
-    fun format(amountMinor: Long, currency: CurrencyInfo): String {
-        val major = BigDecimal(amountMinor)
-            .divide(BigDecimal(SCALE), currency.decimals, RoundingMode.HALF_UP)
-        val body = decimalFormat(currency.decimals).format(major.toPlainString().toDoubleOrNull() ?: 0.0)
-        return if (currency.symbol.length == 1) currency.symbol + body else currency.symbol + " " + body
-    }
+    /** Formats a minor-unit value, e.g. "$1,234.56", "Rs 1,234", "−Rs 21,289". Delegates to [MoneyFormatter]. */
+    fun format(amountMinor: Long, currency: CurrencyInfo): String =
+        MoneyFormatter.format(amountMinor, currency, SignMode.NEGATIVE)
 
-    /** Formats with an explicit +/- sign used for income/expense coloring. */
-    fun formatSigned(amountMinor: Long, currency: CurrencyInfo, positive: Boolean): String {
-        val sign = if (amountMinor < 0) "-" else if (positive) "+" else "-"
-        return sign + format(abs(amountMinor), currency)
-    }
+    /** Formats with an explicit +/− sign used for income/expense amounts. */
+    fun formatSigned(amountMinor: Long, currency: CurrencyInfo, positive: Boolean): String =
+        if (amountMinor < 0) MoneyFormatter.format(amountMinor, currency, SignMode.ALWAYS)
+        else MoneyFormatter.formatDirectional(amountMinor, currency, income = positive)
 
     fun abs(v: Long): Long = if (v < 0) -v else v
 
@@ -66,28 +61,9 @@ object Money {
     /** Raw numeric string without symbol or grouping, used inside the input field. */
     fun toInputString(amountMinor: Long, decimals: Int = 2): String {
         val major = BigDecimal(amountMinor).divide(BigDecimal(SCALE), decimals, RoundingMode.HALF_UP)
-        val d = decimalFormat(decimals)
-        return d.format(major.toPlainString().toDoubleOrNull() ?: 0.0).replace(",", "")
+        return major.toPlainString()
     }
 
-    /** Compact representation for chart axis labels, e.g. 12.5k, 3.2M. */
-    fun compact(amountMinor: Long, currency: CurrencyInfo): String {
-        val major = BigDecimal(amountMinor).divide(BigDecimal(SCALE), 2, RoundingMode.HALF_UP).toPlainString()
-        val value = major.toDoubleOrNull() ?: 0.0
-        val abs = kotlin.math.abs(value)
-        val suffix: String
-        val scaled: Double
-        when {
-            abs >= 1_000_000_000 -> { scaled = value / 1_000_000_000; suffix = "B" }
-            abs >= 1_000_000 -> { scaled = value / 1_000_000; suffix = "M" }
-            abs >= 1_000 -> { scaled = value / 1_000; suffix = "k" }
-            else -> { scaled = value; suffix = "" }
-        }
-        val body = if (suffix.isEmpty()) {
-            decimalFormat(currency.decimals).format(scaled).trimEnd('0', '.')
-        } else {
-            DecimalFormat("#.#").format(scaled)
-        }
-        return if (currency.symbol.length == 1) currency.symbol + body + suffix else currency.symbol + " " + body + suffix
-    }
+    /** Compact representation for chart axis labels, e.g. 12.5k, 3.2M, 13.6 L. */
+    fun compact(amountMinor: Long, currency: CurrencyInfo): String = MoneyFormatter.compact(amountMinor, currency)
 }

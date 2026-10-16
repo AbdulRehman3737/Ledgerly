@@ -89,4 +89,19 @@ class StatisticsTest {
         assertEquals(500L, series[2].income)
         assertEquals(1000L, series[0].net)
     }
+
+    @Test
+    fun `cumulativeDaily accumulates and stops at the given day`() {
+        val txs = listOf(
+            tx(1, 2, TxType.EXPENSE, 400, LocalDate.of(2026, 10, 1)),
+            tx(2, 2, TxType.EXPENSE, 100, LocalDate.of(2026, 10, 3)),
+            tx(3, 1, TxType.INCOME, 999, LocalDate.of(2026, 10, 2)),
+            tx(4, 2, TxType.EXPENSE, 50, LocalDate.of(2026, 10, 20)),
+            tx(5, 2, TxType.EXPENSE, 70, LocalDate.of(2026, 9, 30)),
+        )
+        val series = Statistics.cumulativeDaily(txs, TxType.EXPENSE, java.time.YearMonth.of(2026, 10), throughDay = 16)
+        assertEquals(16, series.size)
+        assertEquals(listOf(400L, 400L, 500L), series.take(3))
+        assertEquals(500L, series.last())
+    }
 }

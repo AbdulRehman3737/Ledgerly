@@ -138,8 +138,8 @@ fun HistoryScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Transactions",
-                style = MaterialTheme.typography.titleLarge,
+                "Activity",
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
@@ -414,8 +414,8 @@ private fun CategoryFilterSheet(
                         )
                     } else {
                         IconCircle(
-                            icon = IconCatalog.vector(cat.icon),
-                            color = androidx.compose.ui.graphics.Color(cat.colorArgb.toInt()),
+                            icon = IconCatalog.vectorFor(cat.icon, cat.name),
+                            color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
                             size = 34.dp,
                             iconSize = 17.dp,
                         )

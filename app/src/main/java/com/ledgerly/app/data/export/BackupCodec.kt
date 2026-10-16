@@ -166,7 +166,7 @@ object BackupCodec {
                 name = cName,
                 type = type,
                 icon = cj.optString("icon", IconCatalog.OTHER.key).ifBlank { IconCatalog.OTHER.key },
-                colorArgb = cj.optLong("color", 0x0EA5A4L),
+                colorArgb = cj.optLong("color", 0xFF0EA5A4L),
                 isSystem = cj.optBoolean("system", false),
                 archived = cj.optBoolean("archived", false),
             )
@@ -207,7 +207,7 @@ object BackupCodec {
         return ParsedProfile(
             name = name.ifEmpty { "Imported" },
             icon = pj.optString("icon", IconCatalog.AV_WALLET.key).ifBlank { IconCatalog.AV_WALLET.key },
-            colorArgb = pj.optLong("color", 0x0EA5A4L),
+            colorArgb = pj.optLong("color", 0xFF0EA5A4L),
             currencyCode = currency.ifEmpty { "USD" },
             createdAt = pj.optLong("created_at", System.currentTimeMillis()),
             categories = cats,

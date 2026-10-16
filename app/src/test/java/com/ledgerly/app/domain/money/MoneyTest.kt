@@ -18,20 +18,20 @@ class MoneyTest {
     @Test
     fun `format uses symbol and grouping`() {
         assertEquals("\$1,234.56", Money.format(123456, usd))
-        assertEquals("Rs 1,235", Money.format(123456, pkr))
+        assertEquals("Rs\u00A01,235", Money.format(123456, pkr))
         assertEquals("\$0.00", Money.format(0, usd))
     }
 
     @Test
-    fun `format handles negative by absolute rounding`() {
-        assertEquals("\$-5.00", Money.format(-500, usd))
+    fun `format puts a true minus before the symbol`() {
+        assertEquals("\u2212\$5.00", Money.format(-500, usd))
     }
 
     @Test
     fun `formatSigned adds explicit sign`() {
         assertEquals("+\$10.00", Money.formatSigned(1000, usd, positive = true))
-        assertEquals("-\$10.00", Money.formatSigned(1000, usd, positive = false))
-        assertEquals("-\$10.00", Money.formatSigned(-1000, usd, positive = false))
+        assertEquals("\u2212\$10.00", Money.formatSigned(1000, usd, positive = false))
+        assertEquals("\u2212\$10.00", Money.formatSigned(-1000, usd, positive = false))
     }
 
     @Test

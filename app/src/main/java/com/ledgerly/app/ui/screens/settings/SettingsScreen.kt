@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -84,6 +85,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     vm: LedgerViewModel,
     darkTheme: Boolean,
+    onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -94,6 +96,9 @@ fun SettingsScreen(
 
     var categoryForm by remember { mutableStateOf<CategoryFormState?>(null) }
     var wipeTarget by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
+    val formatPrefs by vm.formatPrefs.collectAsStateWithLifecycle()
+    val allTx by vm.transactions.collectAsStateWithLifecycle()
 
     val snack: (String) -> Unit = { msg ->
         Toast.makeText(context.applicationContext, msg, Toast.LENGTH_SHORT).show()
@@ -169,9 +174,17 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onBack != null) {
+                com.ledgerly.app.ui.components.CircleIconButton(
+                    androidx.compose.ui.graphics.vector.ImageVector.vectorResource(com.ledgerly.app.R.drawable.ph_arrow_left_regular),
+                    "Back",
+                    onBack,
+                )
+                Spacer(Modifier.width(14.dp))
+            }
             Text(
                 "Settings",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
@@ -270,22 +283,21 @@ fun SettingsScreen(
             )
 
             // ---- Currency ----
-            SectionCard(title = "Currency") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Amounts are displayed in (" + currency.code + ") " + currency.name + ".",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Currencies.all.forEach { c ->
-                            FilterChip(
-                                selected = c.code == currency.code,
-                                onClick = { vm.setCurrency(c.code) },
-                                label = { Text(c.code) },
-                            )
-                        }
+            SectionCard(title = "Currency and format") {
+                val lc = com.ledgerly.app.ui.theme.LedgerTheme.colors
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showCurrencySheet = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(currency.code + " · " + currency.name.replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = lc.ink)
+                        Text(com.ledgerly.app.ui.components.formatPreview(currency), style = MaterialTheme.typography.bodySmall, color = lc.meta)
                     }
+                    Text("Change", style = MaterialTheme.typography.bodyMedium, color = lc.secondary)
                 }
             }
 
@@ -414,6 +426,17 @@ fun SettingsScreen(
         )
     }
 
+    if (showCurrencySheet) {
+        com.ledgerly.app.ui.components.CurrencyFormatSheet(
+            currencyCode = currency.code,
+            prefs = formatPrefs,
+            hasData = allTx.isNotEmpty(),
+            onCurrencyChange = { vm.setCurrency(it) },
+            onPrefsChange = { vm.setFormatPrefs(it) },
+            onDismiss = { showCurrencySheet = false },
+        )
+    }
+
     if (wipeTarget) {
         ConfirmDialog(
             title = "Erase everything?",
@@ -465,7 +488,7 @@ private fun CategoryManageRow(
     onEdit: () -> Unit,
     onToggle: () -> Unit,
 ) {
-    val color = Color(cat.colorArgb.toInt())
+    val color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -474,7 +497,7 @@ private fun CategoryManageRow(
             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconCircle(IconCatalog.vector(cat.icon), color, size = 34.dp, iconSize = 17.dp)
+        IconCircle(IconCatalog.vectorFor(cat.icon, cat.name), color, size = 34.dp, iconSize = 17.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(cat.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)

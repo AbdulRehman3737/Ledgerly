@@ -1,4 +1,5 @@
 package com.ledgerly.app.ui.components
+import androidx.compose.ui.res.vectorResource
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -29,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,66 +52,77 @@ import com.ledgerly.app.ui.theme.ExpenseRedDark
 import com.ledgerly.app.ui.theme.IncomeGreen
 import com.ledgerly.app.ui.theme.IncomeGreenDark
 
-fun Int.categoryColor(): Color = Color(this)
-
 @Composable
 fun TypeSegmented(
     selected: TxType,
     onChange: (TxType) -> Unit,
     modifier: Modifier = Modifier,
-    darkTheme: Boolean,
+    darkTheme: Boolean = false,
 ) {
-    val incomeColor = if (darkTheme) IncomeGreenDark else IncomeGreen
-    val expenseColor = if (darkTheme) ExpenseRedDark else ExpenseRed
-    val container = MaterialTheme.colorScheme.surfaceVariant
-    val onContainer = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(container)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        SegmentOption(
-            label = "Income",
-            active = selected == TxType.INCOME,
-            activeColor = incomeColor,
-            inactiveText = onContainer,
-            onClick = { onChange(TxType.INCOME) },
-            modifier = Modifier.weight(1f),
-        )
-        SegmentOption(
-            label = "Expense",
-            active = selected == TxType.EXPENSE,
-            activeColor = expenseColor,
-            inactiveText = onContainer,
-            onClick = { onChange(TxType.EXPENSE) },
-            modifier = Modifier.weight(1f),
-        )
-    }
+    SegmentedControl(
+        options = listOf("Expense", "Income"),
+        selectedIndex = if (selected == TxType.EXPENSE) 0 else 1,
+        onSelect = { onChange(if (it == 0) TxType.EXPENSE else TxType.INCOME) },
+        modifier = modifier,
+    )
 }
 
+/**
+ * Segmented control (spec C7): fill track with a 3dp inset; the thumb slides with a spring.
+ * Light thumb = card + soft shadow, dark thumb = fillHigh.
+ */
 @Composable
-private fun SegmentOption(
-    label: String,
-    active: Boolean,
-    activeColor: Color,
-    inactiveText: Color,
-    onClick: () -> Unit,
+fun SegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg by animateColorAsState(if (active) activeColor else Color.Transparent, label = "segBg")
-    val fg by animateColorAsState(if (active) Color.White else inactiveText, label = "segFg")
-    Box(
+    val c = com.ledgerly.app.ui.theme.LedgerTheme.colors
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(c.fill)
+            .padding(3.dp),
     ) {
-        Text(label, color = fg, style = MaterialTheme.typography.labelLarge)
+        val segment = maxWidth / options.size
+        val offset by androidx.compose.animation.core.animateDpAsState(
+            segment * selectedIndex,
+            androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 500f),
+            label = "thumb",
+        )
+        Box(
+            Modifier
+                .padding(start = offset)
+                .width(segment)
+                .height(36.dp)
+                .then(
+                    if (c.isDark) Modifier.clip(CircleShape).background(c.fillHigh)
+                    else Modifier.softShadow(CircleShape, c.ink.copy(alpha = 0.12f), blur = 3.dp, offsetY = 1.dp, fill = c.card).clip(CircleShape).background(c.card),
+                ),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, label ->
+                val active = i == selectedIndex
+                val fg by animateColorAsState(if (active) c.ink else c.secondary, label = "segFg")
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) {
+                            if (!active) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(i)
+                        }
+                        .semantics { selected = active },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = fg, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp))
+                }
+            }
+        }
     }
 }
 
@@ -127,45 +141,39 @@ fun CategoryGrid(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(categories, key = { it.id }) { cat ->
-            CategoryTile(cat, selected = cat.id == selectedId, onClick = { onSelect(cat) })
+            CategoryChoice(cat, selected = cat.id == selectedId, onClick = { onSelect(cat) })
         }
     }
 }
 
+/** A category in a picker grid: tile plus label, ink ring when selected. */
 @Composable
-fun CategoryTile(
+fun CategoryChoice(
     cat: CategoryEntity,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val color = Color(cat.colorArgb.toInt())
-    val onColor = MaterialTheme.colorScheme.onSurface
+    val c = com.ledgerly.app.ui.theme.LedgerTheme.colors
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) color.copy(alpha = 0.18f) else Color.Transparent)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) color else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(14.dp),
-            )
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconCircle(
-            icon = IconCatalog.vector(cat.icon),
-            color = color,
-            size = 44.dp,
-            iconSize = 22.dp,
+        CategoryTile(
+            icon = IconCatalog.vectorFor(cat.icon, cat.name),
+            color = categoryColor(cat.colorArgb),
+            size = 48.dp,
+            iconSize = 24.dp,
             selected = selected,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = cat.name,
             style = MaterialTheme.typography.labelMedium,
-            color = onColor,
+            color = if (selected) c.ink else c.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -177,22 +185,11 @@ fun IconCircle(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     color: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    iconSize: Dp = 22.dp,
+    size: Dp = 40.dp,
+    iconSize: Dp = 21.dp,
     selected: Boolean = false,
 ) {
-    val bg = color.copy(alpha = 0.13f)
-    val iconColor = color
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(bg)
-            .border(if (selected) 2.dp else 0.dp, if (selected) color else Color.Transparent, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(iconSize))
-    }
+    CategoryTile(icon = icon, color = color, modifier = modifier, size = size, iconSize = iconSize, selected = selected)
 }
 
 @Composable
@@ -211,7 +208,7 @@ fun IconChoiceGrid(
                 row.forEach { icon ->
                     val selected = icon.key in selectedKeys
                     IconCircle(
-                        icon = icon.vector,
+                        icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(icon.res),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         size = 46.dp,
                         iconSize = 22.dp,
@@ -233,7 +230,7 @@ fun ColorChoiceRow(
 ) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         colors.forEach { argb ->
-            val c = Color(argb.toInt())
+            val c = categoryColor(argb)
             val active = selected == argb
             Box(
                 modifier = Modifier

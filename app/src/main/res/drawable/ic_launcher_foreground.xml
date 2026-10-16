@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ledgerly mark: a serif "L" whose hairline foot runs into a champagne ledger rule. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,42 a8,8 0 0 1 8,-8 h28 a8,8 0 0 1 8,8 v24 a8,8 0 0 1 -8,8 h-28 a8,8 0 0 1 -8,-8 z" />
-    <path
-        android:fillColor="#0E5D45"
-        android:pathData="M66,42 L56,42 a10,10 0 0 0 0,20 h10 a4,4 0 0 0 4,-4 v-12 a4,4 0 0 0 -4,-4 z" />
-    <path
-        android:fillColor="#0E5D45"
-        android:pathData="M64,52 a3,3 0 1 0 0,0.01 z" />
+    <group android:translateX="-4" android:translateY="3">
+        <!-- top serif -->
+        <path android:fillColor="#FFF4EFE4" android:pathData="M39,33.5 h19 v2.4 h-19 z" />
+        <!-- stem, slightly tapered like a transitional serif -->
+        <path android:fillColor="#FFF4EFE4" android:pathData="M44,35 L53,35 L52.6,64.6 L44.4,64.6 Z" />
+        <!-- bottom-left serif -->
+        <path android:fillColor="#FFF4EFE4" android:pathData="M39.5,64.6 h5 v2.6 h-5 z" />
+        <!-- hairline foot -->
+        <path android:fillColor="#FFF4EFE4" android:pathData="M44.4,64.6 h18.6 v2.6 h-18.6 z" />
+        <!-- foot terminal serif -->
+        <path android:fillColor="#FFF4EFE4" android:pathData="M61,58.5 C61.8,61 62.6,63 63.6,64.6 L63.6,67.2 L60.6,67.2 L60.6,58.5 Z" />
+        <!-- champagne ledger rule continuing the foot -->
+        <path android:fillColor="#FFD9BE88" android:pathData="M65.2,65.3 h12.8 v1.5 h-12.8 z" />
+    </group>
 </vector>

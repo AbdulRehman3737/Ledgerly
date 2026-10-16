@@ -17,6 +17,11 @@ import com.ledgerly.app.data.export.XlsxRow
 import com.ledgerly.app.domain.colors.Palette
 import com.ledgerly.app.domain.icons.IconCatalog
 import com.ledgerly.app.domain.money.Currencies
+import com.ledgerly.app.domain.money.DecimalsMode
+import com.ledgerly.app.domain.money.FormatPrefs
+import com.ledgerly.app.domain.money.NumberStyle
+import com.ledgerly.app.domain.money.SymbolDisplay
+import com.ledgerly.app.domain.money.SymbolPosition
 import com.ledgerly.app.domain.model.BudgetPeriod
 import com.ledgerly.app.domain.model.ThemeMode
 import com.ledgerly.app.domain.model.TxType
@@ -40,6 +45,22 @@ class LedgerRepository(private val db: LedgerDatabase) {
         const val LEDGER_PROFILE_ID = 1L
         const val KEY_THEME = "theme_mode"
         const val KEY_USED = "used_before"
+        const val KEY_FORMAT = "money_format"
+
+        fun encodeFormat(p: FormatPrefs): String =
+            listOf(p.symbolDisplay.name, p.symbolPosition.name, p.numberStyle.name, p.decimals.name, p.customSymbol)
+                .joinToString("|")
+
+        fun decodeFormat(raw: String?): FormatPrefs {
+            val f = raw?.split("|") ?: return FormatPrefs()
+            return FormatPrefs(
+                symbolDisplay = f.getOrNull(0)?.let { runCatching { SymbolDisplay.valueOf(it) }.getOrNull() } ?: SymbolDisplay.SYMBOL,
+                symbolPosition = f.getOrNull(1)?.let { runCatching { SymbolPosition.valueOf(it) }.getOrNull() } ?: SymbolPosition.AUTO,
+                numberStyle = f.getOrNull(2)?.let { runCatching { NumberStyle.valueOf(it) }.getOrNull() } ?: NumberStyle.AUTO,
+                decimals = f.getOrNull(3)?.let { runCatching { DecimalsMode.valueOf(it) }.getOrNull() } ?: DecimalsMode.AUTO,
+                customSymbol = f.drop(4).joinToString("|"),
+            )
+        }
     }
 
     private val profileDao = db.profileDao()
@@ -59,6 +80,8 @@ class LedgerRepository(private val db: LedgerDatabase) {
             else -> ThemeMode.SYSTEM
         }
     }
+
+    val formatPrefs: Flow<FormatPrefs> = settingsDao.observe(KEY_FORMAT).map { decodeFormat(it?.value) }
 
     val usedBefore: Flow<Boolean> = settingsDao.observe(KEY_USED).map { it != null }
 
@@ -101,13 +124,17 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 id = LEDGER_PROFILE_ID,
                 name = "Ledger",
                 icon = IconCatalog.AV_WALLET.key,
-                colorArgb = 0x0F5A45L,
+                colorArgb = 0xFF0F5A45L,
                 currencyCode = Currencies.fromCode(currencyCode).code,
                 createdAt = System.currentTimeMillis(),
             )
         )
         if (id == LEDGER_PROFILE_ID) seedCategories(LEDGER_PROFILE_ID)
         settingsDao.put(AppSettingEntity(KEY_USED, "1"))
+    }
+
+    suspend fun setFormatPrefs(prefs: FormatPrefs) {
+        settingsDao.put(AppSettingEntity(KEY_FORMAT, encodeFormat(prefs)))
     }
 
     suspend fun setCurrency(code: String) {
@@ -186,7 +213,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
             name = "Other",
             type = type,
             icon = IconCatalog.OTHER.key,
-            colorArgb = if (type == TxType.EXPENSE) 0x475569L else 0x14B8A6L,
+            colorArgb = if (type == TxType.EXPENSE) 0xFF475569L else 0xFF14B8A6L,
             isSystem = true,
         )
         val id = categoryDao.insert(created)
@@ -466,7 +493,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 name = "Other",
                 type = type,
                 icon = IconCatalog.OTHER.key,
-                colorArgb = if (type == TxType.EXPENSE) 0x475569L else 0x14B8A6L,
+                colorArgb = if (type == TxType.EXPENSE) 0xFF475569L else 0xFF14B8A6L,
                 isSystem = true,
             )
         )

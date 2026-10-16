@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerly.app.domain.money.Currencies
+import com.ledgerly.app.ui.components.heroSurface
+import androidx.compose.runtime.remember
 import com.ledgerly.app.ui.LedgerViewModel
 import com.ledgerly.app.ui.theme.LightPrimary
 
@@ -136,7 +138,10 @@ private fun FeatureRow(icon: ImageVector, title: String, subtitle: String) {
 
 @Composable
 private fun CurrencyStep(vm: LedgerViewModel, onBack: (() -> Unit)?) {
-    var currencyCode by rememberSaveable { mutableStateOf(Currencies.USD.code) }
+    var currencyCode by rememberSaveable { mutableStateOf(Currencies.deviceDefault()) }
+    var showPicker by remember { mutableStateOf(false) }
+    val lc = com.ledgerly.app.ui.theme.LedgerTheme.colors
+    val info = Currencies.resolve(currencyCode)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -164,28 +169,26 @@ private fun CurrencyStep(vm: LedgerViewModel, onBack: (() -> Unit)?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        Currencies.all.forEach { c ->
-            val selected = c.code == currencyCode
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                    .clickable { currencyCode = c.code }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Text(c.code, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(c.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heroSurface()
+                .clickable { showPicker = true }
+                .padding(18.dp),
+        ) {
+            Text(info.code + " · " + info.name.replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = lc.onHero)
+            com.ledgerly.app.ui.components.MoneyText(135_617_300, info, MaterialTheme.typography.displaySmall, color = lc.onHero, mutedColor = lc.heroMuted, display = true)
+            Text("Tap to change", style = MaterialTheme.typography.bodySmall, color = lc.heroMuted)
+        }
+        if (showPicker) {
+            com.ledgerly.app.ui.components.CurrencyPickerSheet(
+                selectedCode = currencyCode,
+                prefs = com.ledgerly.app.domain.money.FormatPrefs(),
+                onSelect = { currencyCode = it; showPicker = false },
+                onDismiss = { showPicker = false },
+            )
         }
         Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = { vm.ensureInitialized(currencyCode) },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Text("Post to ledger", style = MaterialTheme.typography.titleMedium)
-        }
+        com.ledgerly.app.ui.components.PrimaryButton("Open my ledger", onClick = { vm.ensureInitialized(currencyCode) })
     }
 }
