@@ -64,7 +64,14 @@ object BackupCodec {
     private val MIN_DAY = LocalDate.of(1970, 1, 1).toEpochDay()
     private val MAX_DAY = LocalDate.of(2200, 12, 31).toEpochDay()
 
-    fun categoryKey(type: TxType, name: String): String = type.name + "|" + name
+    fun categoryKey(type: TxType, name: String): String = type.name + "|" + name.trim().lowercase()
+
+    /** Normalizes keys read from older backups ("EXPENSE|Food") to the case-insensitive form. */
+    fun normalizeKey(raw: String): String {
+        val type = raw.substringBefore("|", "")
+        val t = runCatching { TxType.valueOf(type) }.getOrNull() ?: return raw
+        return categoryKey(t, raw.substringAfter("|"))
+    }
 
     fun encode(profiles: List<ExportProfile>): String {
         val root = JSONObject()
@@ -183,7 +190,7 @@ object BackupCodec {
             if (catKey.isEmpty()) { warnings += "Skipped a transaction with no category in '$name'."; continue }
             if (date < MIN_DAY || date > MAX_DAY) { warnings += "Skipped a transaction in '$name' with an invalid date."; continue }
             txs += ParsedTransaction(
-                categoryKey = catKey,
+                categoryKey = normalizeKey(catKey),
                 type = type,
                 amountMinor = amount,
                 dateEpochDay = date,
@@ -201,7 +208,7 @@ object BackupCodec {
             val periodName = bj.optString("period", BudgetPeriod.MONTHLY.name)
             val period = try { BudgetPeriod.valueOf(periodName) } catch (e: Exception) { BudgetPeriod.MONTHLY }
             if (catKey.isEmpty()) continue
-            budgets += ParsedBudget(catKey, amount, period)
+            budgets += ParsedBudget(if (catKey.equals(OVERALL_KEY, ignoreCase = true)) catKey else normalizeKey(catKey), amount, period)
         }
 
         return ParsedProfile(

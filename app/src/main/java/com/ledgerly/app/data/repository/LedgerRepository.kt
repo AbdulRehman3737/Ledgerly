@@ -1,5 +1,6 @@
 package com.ledgerly.app.data.repository
 
+import androidx.room.withTransaction
 import com.ledgerly.app.data.db.AppSettingEntity
 import com.ledgerly.app.data.db.BudgetEntity
 import com.ledgerly.app.data.db.CategoryEntity
@@ -259,6 +260,25 @@ class LedgerRepository(private val db: LedgerDatabase) {
     suspend fun categoryNameAvailable(profileId: Long, name: String, type: TxType): Boolean =
         categoryDao.countByName(profileId, name.trim(), type) == 0
 
+    /**
+     * Moves every transaction from [fromId] into [intoId] (same type only) and hides [fromId].
+     * Amounts and dates are untouched; only the category reference changes.
+     */
+    suspend fun mergeCategory(fromId: Long, intoId: Long): Int {
+        val from = categoryDao.getById(fromId) ?: return 0
+        val into = categoryDao.getById(intoId) ?: return 0
+        if (from.id == into.id || from.type != into.type) return 0
+        var moved = 0
+        db.withTransaction {
+            val sql = db.openHelper.writableDatabase
+            sql.query("SELECT COUNT(*) FROM transactions WHERE categoryId = ?", arrayOf<Any>(fromId)).use { c -> if (c.moveToFirst()) moved = c.getInt(0) }
+            sql.execSQL("UPDATE transactions SET categoryId = ? WHERE categoryId = ?", arrayOf<Any>(intoId, fromId))
+            budgetDao.deleteForCategory(from.profileId, fromId)
+            categoryDao.setArchived(fromId, true)
+        }
+        return moved
+    }
+
     suspend fun setCategoryArchived(id: Long, archived: Boolean) {
         val cat = categoryDao.getById(id) ?: return
         categoryDao.setArchived(id, archived)
@@ -328,7 +348,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
         return BackupCodec.encode(bundle)
     }
 
-    suspend fun importJson(raw: String): ImportReport = applyImport(BackupCodec.parse(raw))
+    suspend fun importJson(raw: String): ImportReport = try {
+        db.withTransaction { applyImport(BackupCodec.parse(raw)) }
+    } catch (e: Exception) {
+        ImportReport(0, 0, 0, 0, listOf("This file isn't a Ledgerly backup, or it's damaged. Nothing was imported."))
+    }
 
     /** Builds an .xlsx spreadsheet of every transaction in [profileId], matching the MoneyManager layout. */
     suspend fun exportXlsx(profileId: Long): ByteArray {
@@ -350,7 +374,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     /** Imports an .xlsx spreadsheet into [profileId], reusing matching categories and creating new ones. */
     suspend fun importXlsx(profileId: Long, bytes: ByteArray): ImportReport {
-        val parsed = XlsxCodec.parse(bytes)
+        val parsed = try {
+            XlsxCodec.parse(bytes)
+        } catch (e: Exception) {
+            return ImportReport(0, 0, 0, 0, listOf("This spreadsheet couldn't be read. Export it again from Money Manager as .xlsx and retry."))
+        }
         var addedCategories = 0
         var addedTransactions = 0
 
@@ -430,11 +458,18 @@ class LedgerRepository(private val db: LedgerDatabase) {
             ?: return ImportReport(0, 0, 0, 0, backup.warnings)
 
         val idByKey = mutableMapOf<String, Long>()
+        // Existing categories are matched by type + name so an import never duplicates them.
+        for (existing in categoryDao.observeAll(ledgerId).first()) {
+            idByKey.putIfAbsent(BackupCodec.categoryKey(existing.type, existing.name), existing.id)
+        }
         for (c in profile.categories) {
             val key = BackupCodec.categoryKey(c.type, c.name)
             if (idByKey.containsKey(key)) continue
             val newId = categoryDao.insert(toEntity(ledgerId, c))
-            if (newId != 0L) idByKey[key] = newId
+            if (newId > 0L) {
+                idByKey[key] = newId
+                addedCategories++
+            }
         }
 
         for (t in profile.transactions) {
@@ -456,19 +491,13 @@ class LedgerRepository(private val db: LedgerDatabase) {
         }
 
         for (b in profile.budgets) {
-            val categoryId = when {
-                b.categoryKey.equals(BackupCodec.OVERALL_KEY, ignoreCase = true) -> null
-                else -> idByKey[b.categoryKey]
-            } ?: continue
-            budgetDao.insert(
-                BudgetEntity(
-                    profileId = ledgerId,
-                    categoryId = categoryId,
-                    amountMinor = b.amountMinor,
-                    period = b.period,
-                    createdAt = System.currentTimeMillis(),
-                )
-            )
+            if (b.amountMinor <= 0) continue
+            if (b.categoryKey.equals(BackupCodec.OVERALL_KEY, ignoreCase = true)) {
+                upsertOverallBudget(ledgerId, b.amountMinor)
+            } else {
+                val categoryId = idByKey[b.categoryKey] ?: continue
+                upsertBudget(ledgerId, categoryId, b.amountMinor)
+            }
             addedBudgets++
         }
         return ImportReport(
@@ -512,9 +541,15 @@ class LedgerRepository(private val db: LedgerDatabase) {
             archived = c.archived,
         )
 
+    /** Deletes every row in dependency order (transactions reference categories with RESTRICT). */
     suspend fun wipeAll() {
-        val profiles = profileDao.observeAll().first()
-        for (p in profiles) profileDao.delete(p)
+        db.withTransaction {
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("DELETE FROM transactions")
+            sql.execSQL("DELETE FROM budgets")
+            sql.execSQL("DELETE FROM categories")
+            sql.execSQL("DELETE FROM profiles")
+        }
         settingsDao.put(AppSettingEntity(KEY_USED, ""))
     }
 }

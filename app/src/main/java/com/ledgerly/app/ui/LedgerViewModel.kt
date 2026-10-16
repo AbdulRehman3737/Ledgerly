@@ -104,6 +104,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.upsertCategory(profile.id, id, name, type, icon, colorArgb, isSystem = false) }
     }
 
+    suspend fun mergeCategory(fromId: Long, intoId: Long): Int = repo.mergeCategory(fromId, intoId)
+
     fun setCategoryArchived(id: Long, archived: Boolean) =
         viewModelScope.launch { repo.setCategoryArchived(id, archived) }
 

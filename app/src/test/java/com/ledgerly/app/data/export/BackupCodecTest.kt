@@ -60,9 +60,9 @@ class BackupCodecTest {
         val parsed = BackupCodec.parse(json)
 
         val tx = parsed.profiles.first().transactions.first()
-        assertEquals("EXPENSE|Food", tx.categoryKey)
+        assertEquals("EXPENSE|food", tx.categoryKey)
         assertEquals(1, parsed.profiles.first().budgets.size)
-        assertEquals("EXPENSE|Food", parsed.profiles.first().budgets.first().categoryKey)
+        assertEquals("EXPENSE|food", parsed.profiles.first().budgets.first().categoryKey)
     }
 
     @Test(expected = BackupException::class)

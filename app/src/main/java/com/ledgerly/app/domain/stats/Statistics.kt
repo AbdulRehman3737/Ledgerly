@@ -127,4 +127,51 @@ object Statistics {
         var run = 0L
         return perDay.map { run += it; run }
     }
+
+    /** One bar of the income-vs-expenses chart. */
+    data class Bucket(val start: java.time.LocalDate, val label: String, val income: Long, val expense: Long)
+
+    /**
+     * Adaptive buckets for a period: days up to 31 days, ISO weeks up to ~3 months, months beyond
+     * that. Fixes the "one giant bar" chart for single-month periods.
+     */
+    fun buckets(txs: List<TransactionWithCategory>, period: com.ledgerly.app.domain.time.Period): List<Bucket> {
+        val days = period.endInclusive.toEpochDay() - period.start.toEpochDay() + 1
+        val starts = mutableListOf<java.time.LocalDate>()
+        val labels = mutableListOf<String>()
+        when {
+            days <= 31 -> {
+                var d = period.start
+                while (!d.isAfter(period.endInclusive)) { starts += d; labels += d.dayOfMonth.toString(); d = d.plusDays(1) }
+            }
+            days <= 92 -> {
+                var d = period.start.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                while (!d.isAfter(period.endInclusive)) {
+                    starts += d
+                    labels += d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+                    d = d.plusWeeks(1)
+                }
+            }
+            else -> {
+                var m = YearMonth.from(period.start)
+                while (!m.isAfter(YearMonth.from(period.endInclusive))) {
+                    starts += m.atDay(1)
+                    labels += m.format(java.time.format.DateTimeFormatter.ofPattern("MMM"))
+                    m = m.plusMonths(1)
+                }
+            }
+        }
+        val income = LongArray(starts.size)
+        val expense = LongArray(starts.size)
+        val startDays = starts.map { it.toEpochDay() }
+        for (t in txs) {
+            val day = t.transaction.dateEpochDay
+            if (!period.contains(day)) continue
+            var idx = startDays.binarySearch(day)
+            if (idx < 0) idx = -idx - 2
+            if (idx < 0) continue
+            if (t.transaction.type == TxType.INCOME) income[idx] += t.transaction.amountMinor else expense[idx] += t.transaction.amountMinor
+        }
+        return starts.indices.map { Bucket(starts[it], labels[it], income[it], expense[it]) }
+    }
 }

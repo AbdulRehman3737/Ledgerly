@@ -1,43 +1,38 @@
 package com.ledgerly.app.ui.screens.history
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,38 +43,56 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.R
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.data.db.TransactionWithCategory
-import com.ledgerly.app.domain.icons.IconCatalog
-import com.ledgerly.app.domain.money.CurrencyInfo
-import com.ledgerly.app.domain.money.Money
 import com.ledgerly.app.domain.model.TxType
+import com.ledgerly.app.domain.money.CurrencyInfo
+import com.ledgerly.app.domain.money.MoneyFormatter
+import com.ledgerly.app.domain.money.SignMode
 import com.ledgerly.app.ui.LedgerViewModel
+import com.ledgerly.app.ui.components.CategoryChoice
+import com.ledgerly.app.ui.components.CircleIconButton
 import com.ledgerly.app.ui.components.EmptyState
-import com.ledgerly.app.ui.components.IconCircle
+import com.ledgerly.app.ui.components.FilterTabs
+import com.ledgerly.app.ui.components.LedgerSheet
+import com.ledgerly.app.ui.components.ListGroup
+import com.ledgerly.app.ui.components.MonthPickerSheet
+import com.ledgerly.app.ui.components.PeriodPill
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.SearchField
+import com.ledgerly.app.ui.components.SecondaryButton
 import com.ledgerly.app.ui.components.TransactionRow
+import com.ledgerly.app.ui.components.dayLabel
+import com.ledgerly.app.ui.theme.LedgerTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
-private enum class TypeFilter(val label: String) { ALL("All"), INCOME("Income"), EXPENSE("Expense") }
-
-private enum class SortMode(val label: String) {
+enum class SortMode(val label: String) {
     NEWEST("Newest first"),
     OLDEST("Oldest first"),
-    AMOUNT_DESC("Highest amount"),
-    AMOUNT_ASC("Lowest amount"),
+    AMOUNT_DESC("Largest first"),
+    AMOUNT_ASC("Smallest first"),
 }
 
-private data class DayGroup(
-    val dateEpochDay: Long,
-    val items: List<TransactionWithCategory>,
-)
+private data class DayGroup(val dateEpochDay: Long, val items: List<TransactionWithCategory>)
 
+/**
+ * Activity (spec C8): serif title with search, filter and calendar buttons; a period pill with
+ * month totals; type tabs; days as sticky headers over grouped cards. Long-press starts
+ * multi-select (delete, change category). Calendar mode shows daily spend per date.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(
     vm: LedgerViewModel,
@@ -87,358 +100,383 @@ fun HistoryScreen(
     onAdd: () -> Unit,
     onEdit: (TransactionWithCategory) -> Unit,
     snack: (message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+    onOpen: ((TransactionWithCategory) -> Unit)? = null,
+    initialCategoryId: Long? = null,
 ) {
+    val c = LedgerTheme.colors
+    val haptics = LocalHapticFeedback.current
     val allTxs by vm.transactions.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
     val currency = vm.currency()
 
     var query by rememberSaveable { mutableStateOf("") }
-    var typeFilter by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var typeIndex by rememberSaveable { mutableStateOf(0) }
     var sortMode by rememberSaveable { mutableStateOf(SortMode.NEWEST) }
-    var month by rememberSaveable { mutableStateOf<YearMonth?>(null) }
-    var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
-
+    var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var allTime by rememberSaveable { mutableStateOf(false) }
+    var categoryIds by rememberSaveable { mutableStateOf(initialCategoryId?.let { listOf(it) } ?: emptyList<Long>()) }
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selection by remember { mutableStateOf(setOf<Long>()) }
     var showMonthSheet by remember { mutableStateOf(false) }
-    var showCategorySheet by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var showRecategorize by remember { mutableStateOf(false) }
 
-    var filtered = allTxs
-    filtered = when (typeFilter) {
-        TypeFilter.ALL -> filtered
-        TypeFilter.INCOME -> filtered.filter { it.transaction.type == TxType.INCOME }
-        TypeFilter.EXPENSE -> filtered.filter { it.transaction.type == TxType.EXPENSE }
+    val month = YearMonth.parse(monthKey)
+    val firstMonth = remember(allTxs) { allTxs.minOfOrNull { it.transaction.dateEpochDay }?.let { YearMonth.from(LocalDate.ofEpochDay(it)) } }
+    val type = when (typeIndex) { 1 -> TxType.EXPENSE; 2 -> TxType.INCOME; else -> null }
+
+    val inPeriod = remember(allTxs, monthKey, allTime) {
+        if (allTime) allTxs else allTxs.filter { YearMonth.from(LocalDate.ofEpochDay(it.transaction.dateEpochDay)) == month }
     }
-    if (month != null) {
-        filtered = filtered.filter { YearMonth.from(LocalDate.ofEpochDay(it.transaction.dateEpochDay)) == month }
-    }
-    if (categoryId != null) {
-        filtered = filtered.filter { it.transaction.categoryId == categoryId }
-    }
-    if (query.isNotBlank()) {
+    val filtered = remember(inPeriod, type, categoryIds, query, sortMode, selectedDay) {
         val q = query.trim()
-        filtered = filtered.filter {
-            it.transaction.note.contains(q, ignoreCase = true) ||
-                (it.category?.name?.contains(q, ignoreCase = true) == true)
+        inPeriod.asSequence()
+            .filter { type == null || it.transaction.type == type }
+            .filter { categoryIds.isEmpty() || it.transaction.categoryId in categoryIds }
+            .filter { selectedDay == null || it.transaction.dateEpochDay == selectedDay }
+            .filter {
+                q.isEmpty() || it.transaction.note.contains(q, ignoreCase = true) ||
+                    it.category?.name?.contains(q, ignoreCase = true) == true ||
+                    MoneyFormatter.format(it.transaction.amountMinor, currency, SignMode.NONE).contains(q)
+            }
+            .toList()
+            .let { list ->
+                when (sortMode) {
+                    SortMode.NEWEST -> list.sortedWith(compareByDescending<TransactionWithCategory> { it.transaction.dateEpochDay }.thenByDescending { it.transaction.createdAt })
+                    SortMode.OLDEST -> list.sortedWith(compareBy<TransactionWithCategory> { it.transaction.dateEpochDay }.thenBy { it.transaction.createdAt })
+                    SortMode.AMOUNT_DESC -> list.sortedByDescending { it.transaction.amountMinor }
+                    SortMode.AMOUNT_ASC -> list.sortedBy { it.transaction.amountMinor }
+                }
+            }
+    }
+    val byDay = sortMode == SortMode.NEWEST || sortMode == SortMode.OLDEST
+    val groups = remember(filtered, byDay) {
+        if (!byDay) listOf(DayGroup(-1, filtered))
+        else filtered.groupBy { it.transaction.dateEpochDay }.map { (d, l) -> DayGroup(d, l) }
+    }
+    val moneyIn = inPeriod.filter { it.transaction.type == TxType.INCOME }.sumOf { it.transaction.amountMinor }
+    val moneyOut = inPeriod.filter { it.transaction.type == TxType.EXPENSE }.sumOf { it.transaction.amountMinor }
+    val filterCount = categoryIds.size + (if (sortMode != SortMode.NEWEST) 1 else 0)
+
+    fun delete(tx: TransactionWithCategory) {
+        vm.deleteTransaction(tx.transaction.id)
+        snack("Transaction deleted", "Undo") { vm.restoreTransaction(tx.transaction) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // Header (or selection bar)
+        AnimatedContent(selection.isNotEmpty(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "header") { selecting ->
+            if (selecting) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_x_regular), "Cancel selection", { selection = emptySet() })
+                    Spacer(Modifier.width(12.dp))
+                    Text("${selection.size} selected", style = MaterialTheme.typography.titleMedium, color = c.ink, modifier = Modifier.weight(1f))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_tag_regular), "Change category", { showRecategorize = true })
+                    Spacer(Modifier.width(8.dp))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_trash_regular), "Delete selected", {
+                        val gone = allTxs.filter { it.transaction.id in selection }
+                        gone.forEach { vm.deleteTransaction(it.transaction.id) }
+                        selection = emptySet()
+                        snack("${gone.size} deleted", "Undo") { gone.forEach { vm.restoreTransaction(it.transaction) } }
+                    })
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Activity", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_magnifying_glass_regular), "Search", { searching = !searching; if (!searching) query = "" })
+                    Spacer(Modifier.width(8.dp))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_sliders_horizontal_regular), "Filter and sort", { showFilterSheet = true }, badge = filterCount > 0)
+                    Spacer(Modifier.width(8.dp))
+                    CircleIconButton(
+                        ImageVector.vectorResource(if (calendar) R.drawable.ph_list_bullets_regular else R.drawable.ph_calendar_blank_regular),
+                        if (calendar) "Show list" else "Show calendar",
+                        { calendar = !calendar; selectedDay = null; if (calendar) allTime = false },
+                    )
+                }
+            }
         }
-    }
-    filtered = when (sortMode) {
-        SortMode.NEWEST -> filtered.sortedWith(compareByDescending<TransactionWithCategory> { it.transaction.dateEpochDay }.thenByDescending { it.transaction.createdAt })
-        SortMode.OLDEST -> filtered.sortedWith(compareBy<TransactionWithCategory> { it.transaction.dateEpochDay }.thenBy { it.transaction.createdAt })
-        SortMode.AMOUNT_DESC -> filtered.sortedByDescending { it.transaction.amountMinor }
-        SortMode.AMOUNT_ASC -> filtered.sortedBy { it.transaction.amountMinor }
-    }
 
-    val groups = filtered.groupBy { it.transaction.dateEpochDay }
-        .map { (day, list) -> DayGroup(day, list) }
-        .sortedByDescending { it.dateEpochDay }
+        AnimatedVisibility(searching) {
+            SearchField(query, { query = it }, "Search notes, categories, amounts", Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
-            Text(
-                "Activity",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search by note or category") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotBlank()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+            item(key = "period") {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PeriodPill(
+                        label = if (allTime) "All time" else month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy")),
+                        onClick = { showMonthSheet = true },
+                        onPrevious = if (allTime) null else ({ monthKey = month.minusMonths(1).toString(); selectedDay = null }),
+                        onNext = if (allTime || month >= YearMonth.now()) null else ({ monthKey = month.plusMonths(1).toString(); selectedDay = null }),
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column {
+                        Text("Money in", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        Text(MoneyFormatter.format(moneyIn, currency), style = MaterialTheme.typography.titleLarge, color = c.income)
+                    }
+                    Column {
+                        Text("Money out", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        Text(MoneyFormatter.format(moneyOut, currency), style = MaterialTheme.typography.titleLarge, color = c.ink)
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-        )
-        Spacer(Modifier.height(10.dp))
+                FilterTabs(listOf("All", "Expenses", "Income"), typeIndex, { typeIndex = it }, Modifier.padding(bottom = 6.dp))
+            }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TypeFilter.entries.forEach { t ->
-                FilterChip(
-                    selected = typeFilter == t,
-                    onClick = { typeFilter = t },
-                    label = { Text(t.label) },
-                )
-            }
-            Box(modifier = Modifier.weight(1f))
-            IconButton(onClick = { showSortMenu = true }) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                SortMode.entries.forEach { s ->
-                    DropdownMenuItem(
-                        text = { Text(s.label) },
-                        onClick = { sortMode = s; showSortMenu = false },
-                    )
-                }
-            }
-            IconButton(onClick = { showCategorySheet = true }) {
-                Icon(
-                    Icons.Filled.FilterList,
-                    contentDescription = "Filter category",
-                    tint = if (categoryId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                val base = month ?: YearMonth.now()
-                month = base.minusMonths(1)
-            }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
-            }
-            TextButton(onClick = { showMonthSheet = true }, modifier = Modifier.weight(1f)) {
-                Text(
-                    month?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: "All time",
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            IconButton(onClick = {
-                val base = month ?: YearMonth.now()
-                month = base.plusMonths(1)
-            }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-
-        if (groups.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                EmptyState(
-                    icon = Icons.Filled.Search,
-                    title = if (allTxs.isEmpty()) "No transactions yet" else "Nothing matches",
-                    message = if (allTxs.isEmpty()) {
-                        "Tap the + button to add your first income or expense."
-                    } else {
-                        "Try changing the search or filters."
-                    },
-                    actionLabel = if (allTxs.isEmpty()) "Add transaction" else null,
-                    onAction = if (allTxs.isEmpty()) onAdd else null,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(groups, key = { it.dateEpochDay }) { group ->
-                    DaySection(
-                        group = group,
+            if (calendar && !allTime) {
+                item(key = "calendar") {
+                    CalendarMonth(
+                        month = month,
+                        txs = inPeriod,
                         currency = currency,
-                        darkTheme = darkTheme,
-                        onEdit = onEdit,
-                        onDelete = { tx ->
-                            vm.deleteTransaction(tx.transaction.id)
-                            snack("Transaction deleted", "Undo") { vm.restoreTransaction(tx.transaction) }
-                        },
+                        selectedDay = selectedDay,
+                        onSelectDay = { selectedDay = if (selectedDay == it) null else it },
                     )
                 }
-                item { Spacer(Modifier.height(90.dp)) }
+            }
+
+            if (groups.all { it.items.isEmpty() }) {
+                item(key = "empty") {
+                    EmptyState(
+                        icon = ImageVector.vectorResource(if (allTxs.isEmpty()) R.drawable.ph_receipt_regular else R.drawable.ph_magnifying_glass_regular),
+                        title = if (allTxs.isEmpty()) "Start your ledger" else "Nothing here",
+                        message = if (allTxs.isEmpty()) "Add your first income or expense and it shows up here."
+                        else "No transactions match this period and these filters.",
+                        actionLabel = if (allTxs.isEmpty()) "Add transaction" else null,
+                        onAction = if (allTxs.isEmpty()) onAdd else null,
+                    )
+                }
+            }
+
+            var lastMonth: YearMonth? = null
+            groups.forEach { group ->
+                if (group.items.isEmpty()) return@forEach
+                if (allTime && byDay) {
+                    val gm = YearMonth.from(LocalDate.ofEpochDay(group.dateEpochDay))
+                    if (gm != lastMonth) {
+                        lastMonth = gm
+                        item(key = "m_$gm") { MonthDivider(gm, allTxs, currency) }
+                    }
+                }
+                if (byDay) {
+                    stickyHeader(key = "h_${group.dateEpochDay}") {
+                        val net = group.items.sumOf { if (it.transaction.type == TxType.INCOME) it.transaction.amountMinor else -it.transaction.amountMinor }
+                        Row(
+                            Modifier.fillMaxWidth().background(c.canvas).padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(dayLabel(group.dateEpochDay).let { if (it.length <= 9) it else it }, style = MaterialTheme.typography.labelMedium, color = c.secondary, modifier = Modifier.weight(1f))
+                            Text(MoneyFormatter.format(net, currency, SignMode.ALWAYS), style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        }
+                    }
+                }
+                item(key = "g_${group.dateEpochDay}_${group.items.first().transaction.id}") {
+                    ListGroup(Modifier.padding(top = if (byDay) 0.dp else 12.dp)) {
+                        group.items.forEachIndexed { index, tx ->
+                            val selectMode = selection.isNotEmpty()
+                            SwipeRow(enabled = !selectMode, onDelete = { delete(tx) }) {
+                                TransactionRow(
+                                    tx = tx,
+                                    currency = currency,
+                                    bordered = false,
+                                    showDivider = index > 0,
+                                    showDate = !byDay,
+                                    selected = tx.transaction.id in selection,
+                                    onClick = {
+                                        if (selectMode) {
+                                            selection = selection.toggle(tx.transaction.id)
+                                        } else {
+                                            (onOpen ?: onEdit)(tx)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selection = selection.toggle(tx.transaction.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     if (showMonthSheet) {
-        MonthSheet(
-            selected = month,
-            onSelect = { month = it; showMonthSheet = false },
+        MonthPickerSheet(
+            firstMonth = firstMonth,
+            selected = if (allTime) null else month,
+            allowAllTime = true,
+            onSelect = { m ->
+                if (m == null) allTime = true else { allTime = false; monthKey = m.toString() }
+                selectedDay = null
+                showMonthSheet = false
+            },
             onDismiss = { showMonthSheet = false },
         )
     }
-    if (showCategorySheet) {
-        CategoryFilterSheet(
-            categories = categoriesAll,
-            selectedId = categoryId,
-            onSelect = { categoryId = it; showCategorySheet = false },
-            onClear = { categoryId = null; showCategorySheet = false },
-            onDismiss = { showCategorySheet = false },
+    if (showFilterSheet) {
+        FilterSheet(
+            categories = categoriesAll.filter { type == null || it.type == type },
+            selectedIds = categoryIds,
+            sortMode = sortMode,
+            onApply = { ids, sort -> categoryIds = ids; sortMode = sort; showFilterSheet = false },
+            onDismiss = { showFilterSheet = false },
+        )
+    }
+    if (showRecategorize) {
+        val chosen = allTxs.filter { it.transaction.id in selection }
+        val types = chosen.map { it.transaction.type }.distinct()
+        if (types.size != 1) {
+            showRecategorize = false
+            snack("Pick only expenses or only income to change their category", null, null)
+        } else {
+            RecategorizeSheet(
+                categories = categoriesAll.filter { it.type == types.first() && !it.archived },
+                onSelect = { cat ->
+                    chosen.forEach { vm.updateTransaction(it.transaction.copy(categoryId = cat.id)) }
+                    snack("Moved ${chosen.size} to ${cat.name}", "Undo") { chosen.forEach { vm.updateTransaction(it.transaction) } }
+                    selection = emptySet()
+                    showRecategorize = false
+                },
+                onDismiss = { showRecategorize = false },
+            )
+        }
+    }
+}
+
+private fun Set<Long>.toggle(id: Long) = if (id in this) this - id else this + id
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeRow(enabled: Boolean, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val c = LedgerTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelete()
+            }
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().background(c.expenseContainer).padding(horizontal = 22.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(ImageVector.vectorResource(R.drawable.ph_trash_regular), "Delete", tint = c.expense, modifier = Modifier.size(22.dp))
+            }
+        },
+    ) {
+        Box(Modifier.background(c.card)) { content() }
+    }
+}
+
+@Composable
+private fun MonthDivider(month: YearMonth, all: List<TransactionWithCategory>, currency: CurrencyInfo) {
+    val c = LedgerTheme.colors
+    val inMonth = all.filter { YearMonth.from(LocalDate.ofEpochDay(it.transaction.dateEpochDay)) == month }
+    val income = inMonth.filter { it.transaction.type == TxType.INCOME }.sumOf { it.transaction.amountMinor }
+    val expense = inMonth.filter { it.transaction.type == TxType.EXPENSE }.sumOf { it.transaction.amountMinor }
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 22.dp, bottom = 2.dp)) {
+        Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+        Text(
+            "In ${MoneyFormatter.format(income, currency)} · Out ${MoneyFormatter.format(expense, currency)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.secondary,
         )
     }
 }
 
+/** Month grid with each day's spend; intensity tint scales with the amount. */
 @Composable
-private fun DaySection(
-    group: DayGroup,
+private fun CalendarMonth(
+    month: YearMonth,
+    txs: List<TransactionWithCategory>,
     currency: CurrencyInfo,
-    darkTheme: Boolean,
-    onEdit: (TransactionWithCategory) -> Unit,
-    onDelete: (TransactionWithCategory) -> Unit,
+    selectedDay: Long?,
+    onSelectDay: (Long) -> Unit,
 ) {
-    val net = group.items.sumOf { if (it.transaction.type == TxType.INCOME) it.transaction.amountMinor else -it.transaction.amountMinor }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                dayLabel(group.dateEpochDay).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                Money.format(net, currency),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        Spacer(Modifier.height(2.dp))
-        group.items.forEach { tx ->
-            SwipeDismissRow(tx = tx, currency = currency, darkTheme = darkTheme, onEdit = onEdit, onDelete = onDelete)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeDismissRow(
-    tx: TransactionWithCategory,
-    currency: CurrencyInfo,
-    darkTheme: Boolean,
-    onEdit: (TransactionWithCategory) -> Unit,
-    onDelete: (TransactionWithCategory) -> Unit,
-) {
-    SwipeToDismissBox(
-        state = rememberSwipeToDismissBoxState(
-            confirmValueChange = { value ->
-                if (value == SwipeToDismissBoxValue.EndToStart) {
-                    onDelete(tx)
-                    false
-                } else {
-                    false
-                }
-            },
-        ),
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        },
-        enableDismissFromStartToEnd = false,
-    ) {
-        TransactionRow(tx = tx, currency = currency, darkTheme = darkTheme, onClick = { onEdit(tx) })
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MonthSheet(
-    selected: YearMonth?,
-    onSelect: (YearMonth?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.padding(vertical = 12.dp)) {
-            Text(
-                "Filter by month",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            val now = YearMonth.now()
-            val months = listOf<YearMonth?>(null) + (0L downTo 11L).map { now.minusMonths(it) }
-            months.forEach { m ->
-                val active = selected == m
-                TextButton(
-                    onClick = { onSelect(m) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                ) {
-                    Text(
-                        m?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: "All time",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                }
+    val c = LedgerTheme.colors
+    val spend = txs.filter { it.transaction.type == TxType.EXPENSE }
+        .groupBy { it.transaction.dateEpochDay }
+        .mapValues { (_, l) -> l.sumOf { it.transaction.amountMinor } }
+    val max = (spend.values.maxOrNull() ?: 1L).coerceAtLeast(1L)
+    val first = month.atDay(1)
+    val lead = (first.dayOfWeek.value + 6) % 7 // Monday-first
+    val cells = lead + month.lengthOfMonth()
+    val today = LocalDate.now().toEpochDay()
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = c.secondary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CategoryFilterSheet(
-    categories: List<CategoryEntity>,
-    selectedId: Long?,
-    onSelect: (Long) -> Unit,
-    onClear: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            Text(
-                "Filter by category",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            val allOptions = listOf<CategoryEntity?>(null) + categories
-            allOptions.forEach { cat ->
-                val active = selectedId == cat?.id
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { if (cat == null) onClear() else onSelect(cat.id) }
-                        .padding(horizontal = 24.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (cat == null) {
-                        Text(
-                            "All categories",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        IconCircle(
-                            icon = IconCatalog.vectorFor(cat.icon, cat.name),
-                            color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
-                            size = 34.dp,
-                            iconSize = 17.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                cat.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (cat.archived) {
+        Spacer(Modifier.height(6.dp))
+        (0 until (cells + 6) / 7).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (0 until 7).forEach { col ->
+                    val i = week * 7 + col - lead
+                    Box(Modifier.weight(1f).aspectRatio(0.82f).padding(vertical = 2.dp)) {
+                        if (i in 0 until month.lengthOfMonth()) {
+                            val day = first.plusDays(i.toLong()).toEpochDay()
+                            val amount = spend[day] ?: 0L
+                            val intensity = amount.toFloat() / max
+                            val active = day == selectedDay
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(com.ledgerly.app.ui.components.LedgerShapes.Small)
+                                    .background(
+                                        when {
+                                            active -> c.action
+                                            amount > 0 -> c.pine.copy(alpha = 0.08f + 0.32f * intensity)
+                                            else -> Color.Transparent
+                                        },
+                                    )
+                                    .clickable(enabled = day <= today, role = Role.Button) { onSelectDay(day) }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
                                 Text(
-                                    "Hidden category",
+                                    (i + 1).toString(),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = when {
+                                        active -> c.onAction
+                                        day > today -> c.meta.copy(alpha = 0.5f)
+                                        else -> c.ink
+                                    },
                                 )
+                                if (amount > 0) {
+                                    Text(
+                                        MoneyFormatter.compact(amount, currency, withSymbol = false),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) c.onAction else c.secondary,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
-                        Text(
-                            if (cat.type == TxType.INCOME) "Income" else "Expense",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -446,12 +484,71 @@ private fun CategoryFilterSheet(
     }
 }
 
-private fun dayLabel(epochDay: Long): String {
-    val date = LocalDate.ofEpochDay(epochDay)
-    val today = LocalDate.now()
-    return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+@Composable
+private fun FilterSheet(
+    categories: List<CategoryEntity>,
+    selectedIds: List<Long>,
+    sortMode: SortMode,
+    onApply: (List<Long>, SortMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LedgerTheme.colors
+    var ids by remember { mutableStateOf(selectedIds.toSet()) }
+    var sort by remember { mutableStateOf(sortMode) }
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Filter and sort", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Spacer(Modifier.height(16.dp))
+            Text("Sort", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SortMode.entries.forEach { s ->
+                    Text(
+                        s.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (s == sort) c.onAction else c.ink,
+                        modifier = Modifier.clip(CircleShape).background(if (s == sort) c.action else c.fill)
+                            .clickable(role = Role.RadioButton) { sort = s }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Categories", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                modifier = Modifier.height(300.dp),
+            ) {
+                items(categories.size) { i ->
+                    val cat = categories[i]
+                    CategoryChoice(cat, selected = cat.id in ids, onClick = { ids = if (cat.id in ids) ids - cat.id else ids + cat.id })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SecondaryButton("Clear", { ids = emptySet(); sort = SortMode.NEWEST })
+                PrimaryButton("Show results", { onApply(ids.toList(), sort) }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecategorizeSheet(categories: List<CategoryEntity>, onSelect: (CategoryEntity) -> Unit, onDismiss: () -> Unit) {
+    val c = LedgerTheme.colors
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Move to category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                modifier = Modifier.height(360.dp),
+            ) {
+                items(categories.size) { i ->
+                    val cat = categories[i]
+                    CategoryChoice(cat, selected = false, onClick = { onSelect(cat) })
+                }
+            }
+        }
     }
 }

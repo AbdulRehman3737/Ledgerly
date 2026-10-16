@@ -1,0 +1,169 @@
+package com.ledgerly.app.ui.screens.detail
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.R
+import com.ledgerly.app.data.db.TransactionWithCategory
+import com.ledgerly.app.domain.icons.IconCatalog
+import com.ledgerly.app.domain.model.TxType
+import com.ledgerly.app.domain.money.MoneyFormatter
+import com.ledgerly.app.domain.money.SignMode
+import com.ledgerly.app.ui.LedgerViewModel
+import com.ledgerly.app.ui.components.CategoryTile
+import com.ledgerly.app.ui.components.CircleIconButton
+import com.ledgerly.app.ui.components.ConfirmDialog
+import com.ledgerly.app.ui.components.LedgerRule
+import com.ledgerly.app.ui.components.ListGroup
+import com.ledgerly.app.ui.components.MoneyText
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.SecondaryButton
+import com.ledgerly.app.ui.components.categoryColor
+import com.ledgerly.app.ui.components.sharedBounds
+import com.ledgerly.app.ui.theme.LedgerTheme
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/**
+ * Transaction detail (spec C7): the row's tile and amount morph in via shared bounds; a card of
+ * fields below; Edit (primary), Duplicate, Delete.
+ */
+@Composable
+fun TransactionDetailScreen(
+    vm: LedgerViewModel,
+    txId: Long,
+    onBack: () -> Unit,
+    onEdit: (TransactionWithCategory) -> Unit,
+    snack: (message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
+) {
+    val c = LedgerTheme.colors
+    val txs by vm.transactions.collectAsStateWithLifecycle()
+    val tx = txs.firstOrNull { it.transaction.id == txId }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val currency = vm.currency()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+        }
+        if (tx == null) {
+            Text("This transaction no longer exists.", style = MaterialTheme.typography.bodyLarge, color = c.secondary, modifier = Modifier.padding(24.dp))
+            return@Column
+        }
+        val isIncome = tx.transaction.type == TxType.INCOME
+        val cat = tx.category
+        Column(
+            Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CategoryTile(
+                icon = IconCatalog.vectorFor(cat?.icon, cat?.name),
+                color = cat?.let { categoryColor(it.colorArgb) } ?: c.meta,
+                size = 64.dp,
+                iconSize = 32.dp,
+                modifier = Modifier.sharedBounds("tile-" + tx.transaction.id),
+            )
+            Spacer(Modifier.height(16.dp))
+            MoneyText(
+                amountMinor = if (isIncome) tx.transaction.amountMinor else -tx.transaction.amountMinor,
+                currency = currency,
+                style = MaterialTheme.typography.displayLarge,
+                color = if (isIncome) c.income else c.ink,
+                mutedColor = c.meta,
+                sign = SignMode.ALWAYS,
+                display = true,
+                modifier = Modifier.sharedBounds("amount-" + tx.transaction.id),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tx.transaction.note.ifBlank { cat?.name ?: "Transaction" },
+                style = MaterialTheme.typography.titleMedium,
+                color = c.secondary,
+            )
+        }
+
+        ListGroup(Modifier.padding(horizontal = 16.dp)) {
+            Field("Type", if (isIncome) "Income" else "Expense")
+            LedgerRule(startInset = 16.dp)
+            Field("Category", cat?.name ?: "Uncategorized")
+            LedgerRule(startInset = 16.dp)
+            Field("Date", LocalDate.ofEpochDay(tx.transaction.dateEpochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
+            if (tx.transaction.note.isNotBlank()) {
+                LedgerRule(startInset = 16.dp)
+                Field("Note", tx.transaction.note)
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton("Edit", { onEdit(tx) })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Duplicate", {
+                    vm.addTransaction(tx.transaction.type, tx.transaction.amountMinor, LocalDate.now().toEpochDay(), tx.transaction.note, tx.transaction.categoryId)
+                    snack("Duplicated to today", null, null)
+                }, Modifier.weight(1f))
+            }
+            Text(
+                "Delete transaction",
+                style = MaterialTheme.typography.labelLarge,
+                color = c.expense,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { confirmDelete = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+
+        if (confirmDelete) {
+            ConfirmDialog(
+                title = "Delete this transaction?",
+                message = "${MoneyFormatter.format(tx.transaction.amountMinor, currency)} · ${cat?.name.orEmpty()}. You can undo this right after.",
+                confirmText = "Delete",
+                onConfirm = {
+                    val gone = tx.transaction
+                    vm.deleteTransaction(gone.id)
+                    onBack()
+                    snack("Transaction deleted", "Undo") { vm.restoreTransaction(gone) }
+                },
+                onDismiss = { confirmDelete = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String) {
+    val c = LedgerTheme.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = c.meta, modifier = Modifier.width(96.dp))
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = c.ink, modifier = Modifier.weight(1f))
+    }
+}

@@ -4,53 +4,36 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,531 +44,423 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.R
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.domain.colors.Palette
 import com.ledgerly.app.domain.icons.IconCatalog
-import com.ledgerly.app.domain.money.Currencies
 import com.ledgerly.app.domain.model.ThemeMode
 import com.ledgerly.app.domain.model.TxType
 import com.ledgerly.app.ui.LedgerViewModel
+import com.ledgerly.app.ui.components.CategoryTile
+import com.ledgerly.app.ui.components.CircleIconButton
 import com.ledgerly.app.ui.components.ColorChoiceRow
-import com.ledgerly.app.ui.components.ConfirmDialog
-import com.ledgerly.app.ui.components.EmptyState
+import com.ledgerly.app.ui.components.CurrencyFormatSheet
 import com.ledgerly.app.ui.components.IconChoiceGrid
-import com.ledgerly.app.ui.components.IconCircle
-import com.ledgerly.app.ui.components.TypeSegmented
+import com.ledgerly.app.ui.components.LedgerRule
+import com.ledgerly.app.ui.components.LedgerSheet
+import com.ledgerly.app.ui.components.LedgerShapes
+import com.ledgerly.app.ui.components.ListGroup
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.SearchField
+import com.ledgerly.app.ui.components.SectionHeader
+import com.ledgerly.app.ui.components.SegmentedControl
+import com.ledgerly.app.ui.components.categoryColor
+import com.ledgerly.app.ui.components.formatPreview
+import com.ledgerly.app.ui.components.ledgerCard
+import com.ledgerly.app.ui.theme.LedgerTheme
 import kotlinx.coroutines.launch
 
+/**
+ * Settings (spec C8): grouped rows that open focused sheets — General, Money, Data, About —
+ * and a separate danger zone that needs ERASE typed to wipe everything.
+ */
 @Composable
 fun SettingsScreen(
     vm: LedgerViewModel,
     darkTheme: Boolean,
     onBack: (() -> Unit)? = null,
 ) {
+    val c = LedgerTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val current by vm.currentProfile.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
-    val currency = vm.currency()
-
-    var categoryForm by remember { mutableStateOf<CategoryFormState?>(null) }
-    var wipeTarget by remember { mutableStateOf(false) }
-    var showCurrencySheet by remember { mutableStateOf(false) }
     val formatPrefs by vm.formatPrefs.collectAsStateWithLifecycle()
     val allTx by vm.transactions.collectAsStateWithLifecycle()
+    val currency = vm.currency()
 
-    val snack: (String) -> Unit = { msg ->
-        Toast.makeText(context.applicationContext, msg, Toast.LENGTH_SHORT).show()
-    }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    var wipe by remember { mutableStateOf(false) }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? ->
+    val toast: (String) -> Unit = { msg -> Toast.makeText(context.applicationContext, msg, Toast.LENGTH_LONG).show() }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val ok = context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(vm.exportJson().toByteArray(Charsets.UTF_8))
-                true
-            } ?: false
-            snack(if (ok) "Backup exported" else "Export failed")
+            val ok = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportJson().toByteArray(Charsets.UTF_8)); true } ?: false }.getOrDefault(false)
+            toast(if (ok) "Backup saved" else "Couldn't save the backup. Try another folder.")
         }
     }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (raw.isEmpty()) {
-                snack("Could not read the selected file")
-                return@launch
-            }
+            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
+            if (raw.isEmpty()) return@launch toast("That file couldn't be read.")
             val report = vm.importJson(raw)
-            if (report.isSuccess) {
-                snack("Imported ${report.importedProfiles} profile(s), ${report.addedTransactions} transaction(s), ${report.addedBudgets} budget(s)")
-            } else {
-                snack(report.warnings.firstOrNull() ?: "Import failed")
-            }
+            toast(
+                if (report.isSuccess) "Restored ${report.addedTransactions} transactions, ${report.addedCategories} new categories, ${report.addedBudgets} budgets"
+                else report.warnings.firstOrNull() ?: "Nothing was imported.",
+            )
         }
     }
-
     val xlsxExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val data = vm.exportXlsx()
-            val ok = if (data.isEmpty()) false else context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(data)
-                true
-            } ?: false
-            snack(if (ok) "Spreadsheet exported" else "Export failed")
+            val ok = data.isNotEmpty() && runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(data); true } ?: false }.getOrDefault(false)
+            toast(if (ok) "Spreadsheet saved" else "Couldn't save the spreadsheet.")
         }
     }
-
-    val xlsxImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
+    val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
-            if (bytes.isEmpty()) {
-                snack("Could not read the selected file")
-                return@launch
-            }
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            if (bytes == null || bytes.isEmpty()) return@launch toast("That file couldn't be read.")
             val report = vm.importXlsx(bytes)
-            if (report.isSuccess) {
-                snack("Imported ${report.addedTransactions} transaction(s), ${report.addedCategories} category(ies)")
-            } else {
-                snack(report.warnings.firstOrNull() ?: "Import failed")
-            }
+            toast(
+                if (report.isSuccess) "Imported ${report.addedTransactions} transactions and ${report.addedCategories} categories"
+                else report.warnings.firstOrNull() ?: "Nothing was imported.",
+            )
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
-                com.ledgerly.app.ui.components.CircleIconButton(
-                    androidx.compose.ui.graphics.vector.ImageVector.vectorResource(com.ledgerly.app.R.drawable.ph_arrow_left_regular),
-                    "Back",
-                    onBack,
-                )
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
                 Spacer(Modifier.width(14.dp))
             }
-            Text(
-                "Settings",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
+            Text("Settings", style = MaterialTheme.typography.displaySmall, color = c.ink)
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp)
-                .padding(bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // ---- Appearance ----
-            SectionCard(
-                icon = Icons.Filled.Palette,
-                title = "Appearance",
-                content = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            ThemeMode.SYSTEM to "System",
-                            ThemeMode.LIGHT to "Light",
-                            ThemeMode.DARK to "Dark",
-                        ).forEach { (mode, label) ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { vm.setTheme(mode) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                },
-            )
+        Group("General") {
+            SettingRow(R.drawable.ph_currency_circle_dollar_regular, "Currency and format", formatPreview(currency)) { sheet = "currency" }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(
+                R.drawable.ph_circle_half_regular, "Appearance",
+                when (themeMode) { ThemeMode.SYSTEM -> "Match the system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
+            ) { sheet = "appearance" }
+        }
+        Group("Money") {
+            SettingRow(R.drawable.ph_tag_regular, "Categories", "${categoriesAll.count { !it.archived }} in use · ${categoriesAll.count { it.archived }} hidden") { sheet = "categories" }
+        }
+        Group("Data") {
+            SettingRow(R.drawable.ph_file_xls_regular, "Import from Money Manager", "Bring in an .xlsx export") {
+                xlsxImportLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
+            }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_export_regular, "Export spreadsheet", "Every transaction as .xlsx") {
+                xlsxExportLauncher.launch("Ledgerly_${java.time.LocalDate.now()}.xlsx")
+            }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_download_simple_regular, "Back up", "Save everything to a .json file") {
+                exportLauncher.launch("ledgerly_backup_${java.time.LocalDate.now()}.json")
+            }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_upload_simple_regular, "Restore", "Merge a backup into this ledger") {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+        }
+        Group("About") {
+            SettingRow(R.drawable.ph_shield_check_regular, "Private by design", "No account, no internet permission. Your data stays on this phone.") {}
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_info_regular, "Ledgerly 1.0", "Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)") {}
+        }
 
-            // ---- Categories ----
-            val activeCats = categoriesAll.filter { !it.archived }.sortedWith(
-                compareBy<CategoryEntity> { if (it.type == TxType.EXPENSE) 0 else 1 }.thenBy { it.name.lowercase() }
-            )
-            val archivedCats = categoriesAll.filter { it.archived }
-            SectionCard(
-                icon = Icons.Filled.Category,
-                title = "Categories",
-                content = {
-                    if (activeCats.isEmpty()) {
-                        EmptyState(
-                            icon = Icons.Filled.Category,
-                            title = "No categories",
-                            message = "Create categories to organize income and expenses.",
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            activeCats.forEach { cat ->
-                                CategoryManageRow(
-                                    cat = cat,
-                                    archived = false,
-                                    onEdit = { categoryForm = CategoryFormState(cat) },
-                                    onToggle = { vm.setCategoryArchived(cat.id, true) },
-                                )
-                            }
-                        }
-                    }
-                    TextButton(
-                        onClick = { categoryForm = CategoryFormState(null) },
-                        modifier = Modifier.align(Alignment.Start),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Add category")
-                    }
-
-                    if (archivedCats.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                        Text(
-                            "Hidden categories",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            archivedCats.forEach { cat ->
-                                CategoryManageRow(
-                                    cat = cat,
-                                    archived = true,
-                                    onEdit = { categoryForm = CategoryFormState(cat) },
-                                    onToggle = { vm.setCategoryArchived(cat.id, false) },
-                                )
-                            }
-                        }
-                        Text(
-                            "Past transactions keep their category. Archived categories are hidden from new transactions and budgets.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
-
-            // ---- Currency ----
-            SectionCard(title = "Currency and format") {
-                val lc = com.ledgerly.app.ui.theme.LedgerTheme.colors
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showCurrencySheet = true }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(currency.code + " · " + currency.name.replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = lc.ink)
-                        Text(com.ledgerly.app.ui.components.formatPreview(currency), style = MaterialTheme.typography.bodySmall, color = lc.meta)
-                    }
-                    Text("Change", style = MaterialTheme.typography.bodyMedium, color = lc.secondary)
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 32.dp)) {
+            SectionHeader("Danger zone", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+            Row(
+                Modifier.fillMaxWidth().ledgerCard().clickable(role = Role.Button) { wipe = true }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(ImageVector.vectorResource(R.drawable.ph_trash_regular), null, tint = c.expense, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("Erase all data", style = MaterialTheme.typography.titleSmall, color = c.expense)
+                    Text("Deletes every transaction, category and budget.", style = MaterialTheme.typography.bodySmall, color = c.meta)
                 }
             }
-
-            // ---- Data ----
-            SectionCard(
-                icon = Icons.Filled.Storage,
-                title = "Data",
-                content = {
-                    Text(
-                        "Everything is stored locally on this device — no account, no internet, no tracking.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(14.dp))
-
-                    Text("Spreadsheet", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Transactions in the MoneyManager format (Category, Note, Amount, Currency, Type, Account, Date, Photos).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val base = (current?.name ?: "ledgerly").replace(Regex("[^\\p{L}\\p{N}_ -]"), "").replace(' ', '_').trim('_').ifBlank { "ledgerly" }
-                                val date = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy.MM.dd"))
-                                xlsxExportLauncher.launch("MoneyManager_${base}_$date.xlsx")
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export .xlsx")
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                xlsxImportLauncher.launch(
-                                    arrayOf(
-                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                        "application/octet-stream",
-                                        "*/*",
-                                    )
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import .xlsx")
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(Modifier.height(14.dp))
-
-                    Text("Full backup", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Every profile, category, budget and transaction as a single JSON file for restore or migration.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FilledTonalButton(
-                            onClick = { exportLauncher.launch("ledgerly_backup.json") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export .json")
-                        }
-                        FilledTonalButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import .json")
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    OutlinedButton(
-                        onClick = { wipeTarget = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Erase all data")
-                    }
-                },
-            )
-
-            // ---- About ----
-            SectionCard(title = "About") {
-                Text(
-                    "Ledgerly v1.0\nA private, offline money tracker. Your data never leaves your device.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 
-    categoryForm?.let { state ->
-        CategoryFormSheet(
-            editing = state.category,
-            darkTheme = darkTheme,
-            vm = vm,
-            onDismiss = { categoryForm = null },
-            onDuplicate = { snack("A category with that name already exists") },
-            onInvalid = { snack("Enter a category name") },
-        )
-    }
-
-    if (showCurrencySheet) {
-        com.ledgerly.app.ui.components.CurrencyFormatSheet(
+    when (sheet) {
+        "currency" -> CurrencyFormatSheet(
             currencyCode = currency.code,
             prefs = formatPrefs,
             hasData = allTx.isNotEmpty(),
             onCurrencyChange = { vm.setCurrency(it) },
             onPrefsChange = { vm.setFormatPrefs(it) },
-            onDismiss = { showCurrencySheet = false },
+            onDismiss = { sheet = null },
         )
-    }
-
-    if (wipeTarget) {
-        ConfirmDialog(
-            title = "Erase everything?",
-            message = "All profiles, transactions, categories, budgets and settings will be permanently deleted. Consider exporting a backup first.",
-            confirmText = "Erase",
-            onConfirm = { vm.wipeAll() },
-            onDismiss = { wipeTarget = false },
-        )
-    }
-}
-
-private data class CategoryFormState(val category: CategoryEntity?)
-
-@Composable
-private fun SectionCard(
-    icon: ImageVector? = null,
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f), shape)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp))
-                Spacer(Modifier.width(8.dp))
+        "appearance" -> LedgerSheet(onDismiss = { sheet = null }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Spacer(Modifier.height(14.dp))
+                SegmentedControl(
+                    options = listOf("System", "Light", "Dark"),
+                    selectedIndex = themeMode.ordinal,
+                    onSelect = { vm.setTheme(ThemeMode.entries[it]) },
+                )
             }
-            Text(
-                title.uppercase(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-        content()
+        "categories" -> CategoriesSheet(vm, categoriesAll, onDismiss = { sheet = null }, toast = toast)
+    }
+
+    if (wipe) EraseDialog(onConfirm = { vm.wipeAll(); wipe = false }, onDismiss = { wipe = false })
+}
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
+        SectionHeader(title, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+        ListGroup(content = content)
     }
 }
 
 @Composable
-private fun CategoryManageRow(
-    cat: CategoryEntity,
-    archived: Boolean,
-    onEdit: () -> Unit,
-    onToggle: () -> Unit,
-) {
-    val color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb)
+private fun SettingRow(@DrawableRes icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    val c = LedgerTheme.colors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f))
-            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconCircle(IconCatalog.vectorFor(cat.icon, cat.name), color, size = 34.dp, iconSize = 17.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(cat.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                (if (cat.type == TxType.INCOME) "Income" else "Expense") + if (cat.isSystem) " · Default" else " · Custom",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TextButton(onClick = onEdit) { Text("Edit") }
-        IconButton(onClick = onToggle) {
-            Icon(
-                imageVector = if (archived) Icons.Filled.Restore else Icons.Filled.Archive,
-                contentDescription = if (archived) "Restore" else "Hide",
-                tint = if (archived) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Icon(ImageVector.vectorResource(icon), null, tint = c.secondary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 2)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Typed confirmation: the button only works once ERASE is typed. */
+@Composable
+private fun EraseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val c = LedgerTheme.colors
+    var typed by remember { mutableStateOf("") }
+    val ready = typed.trim().equals("ERASE", ignoreCase = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.card,
+        title = { Text("Erase everything?", style = MaterialTheme.typography.headlineMedium, color = c.ink) },
+        text = {
+            Column {
+                Text("This can't be undone. Back up first if you might want this data again. Type ERASE to confirm.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    if (typed.isEmpty()) Text("ERASE", style = MaterialTheme.typography.bodyLarge, color = c.meta)
+                    BasicTextField(
+                        typed, { typed = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
+                        cursorBrush = SolidColor(c.ink),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm, enabled = ready) { Text("Erase", color = if (ready) c.expense else c.meta) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.secondary) } },
+    )
+}
+
+@Composable
+private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity>, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    val c = LedgerTheme.colors
+    val scope = rememberCoroutineScope()
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var editing by remember { mutableStateOf<CategoryEntity?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf<CategoryEntity?>(null) }
+    val type = if (tab == 0) TxType.EXPENSE else TxType.INCOME
+    val shown = categories.filter { it.type == type && (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) }
+        .sortedWith(compareBy<CategoryEntity> { it.archived }.thenBy { it.name.lowercase() })
+
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Categories", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                Text(
+                    "New",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.ink,
+                    modifier = Modifier.clip(CircleShape).background(c.fill).clickable { creating = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            SegmentedControl(listOf("Expenses", "Income"), tab, { tab = it })
+            Spacer(Modifier.height(10.dp))
+            SearchField(query, { query = it }, "Search categories")
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                items(shown, key = { it.id }) { cat ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(LedgerShapes.Small).clickable { editing = cat }.padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryTile(IconCatalog.vectorFor(cat.icon, cat.name), categoryColor(cat.colorArgb).let { if (cat.archived) it.copy(alpha = 0.4f) else it })
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(cat.name, style = MaterialTheme.typography.titleSmall, color = if (cat.archived) c.meta else c.ink)
+                            if (cat.archived) Text("Hidden", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                        }
+                        Text(
+                            "Merge",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.secondary,
+                            modifier = Modifier.clip(CircleShape).clickable { merging = cat }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = if (cat.archived) "Show" else "Hide") { vm.setCategoryArchived(cat.id, !cat.archived) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                ImageVector.vectorResource(if (cat.archived) R.drawable.ph_eye_regular else R.drawable.ph_eye_slash_regular),
+                                if (cat.archived) "Show ${cat.name}" else "Hide ${cat.name}",
+                                tint = c.secondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                "Hidden categories keep their past transactions but disappear from new entries and budgets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.meta,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+
+    if (creating || editing != null) {
+        CategoryFormSheet(
+            editing = editing,
+            defaultType = type,
+            onSave = { id, name, t, icon, color -> vm.upsertCategory(id, name, t, icon, color); creating = false; editing = null },
+            onDismiss = { creating = false; editing = null },
+        )
+    }
+    merging?.let { from ->
+        LedgerSheet(onDismiss = { merging = null }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
+                Text("Merge ${from.name} into…", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Text("Its transactions move to the category you pick, and ${from.name} is hidden. Amounts don't change.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(categories.filter { it.type == from.type && it.id != from.id && !it.archived }, key = { it.id }) { into ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(LedgerShapes.Small).clickable {
+                                scope.launch {
+                                    val moved = vm.mergeCategory(from.id, into.id)
+                                    toast("Moved $moved transactions into ${into.name}")
+                                    merging = null
+                                }
+                            }.padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CategoryTile(IconCatalog.vectorFor(into.icon, into.name), categoryColor(into.colorArgb))
+                            Spacer(Modifier.width(14.dp))
+                            Text(into.name, style = MaterialTheme.typography.titleSmall, color = c.ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CategoryFormSheet(
     editing: CategoryEntity?,
-    darkTheme: Boolean,
-    vm: LedgerViewModel,
+    defaultType: TxType,
+    onSave: (Long?, String, TxType, String, Long) -> Unit,
     onDismiss: () -> Unit,
-    onDuplicate: () -> Unit,
-    onInvalid: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
-    var name by rememberSaveable(editing?.name) { mutableStateOf(editing?.name ?: "") }
-    var type by rememberSaveable(editing?.type?.name) { mutableStateOf(editing?.type ?: TxType.EXPENSE) }
-    var icon by rememberSaveable(editing?.icon) { mutableStateOf(editing?.icon ?: IconCatalog.ALL.first().key) }
-    var color by rememberSaveable(editing?.colorArgb ?: -1L) { mutableStateOf(editing?.colorArgb ?: Palette.CATEGORY_COLORS.first()) }
+    val c = LedgerTheme.colors
+    var name by rememberSaveable { mutableStateOf(editing?.name ?: "") }
+    var type by rememberSaveable { mutableStateOf(editing?.type ?: defaultType) }
+    var icon by rememberSaveable { mutableStateOf(editing?.let { IconCatalog.resolve(it.icon, it.name).key } ?: IconCatalog.OTHER.key) }
+    var iconTouched by rememberSaveable { mutableStateOf(editing != null) }
+    var color by rememberSaveable { mutableStateOf(editing?.colorArgb?.let { Palette.color(it) } ?: Palette.CATEGORY_COLORS.first()) }
+    var iconQuery by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            modifier = Modifier
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                if (editing == null) "New category" else "Edit \"${editing!!.name}\"",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
+            Text(if (editing == null) "New category" else "Edit category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CategoryTile(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(IconCatalog.byKey(icon).res), categoryColor(color), size = 52.dp, iconSize = 26.dp)
+                Spacer(Modifier.width(14.dp))
+                Box(Modifier.weight(1f).height(52.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    if (name.isEmpty()) Text("Name, e.g. Dining out", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                    BasicTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it.take(32)
+                            error = null
+                            if (!iconTouched) IconCatalog.suggest(it)?.let { s -> icon = s.key }
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
+                        cursorBrush = SolidColor(c.ink),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.expense, modifier = Modifier.padding(top = 6.dp)) }
             if (editing == null) {
-                TypeSegmented(selected = type, onChange = { type = it }, darkTheme = darkTheme, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                SegmentedControl(listOf("Expense", "Income"), if (type == TxType.EXPENSE) 0 else 1, { type = if (it == 0) TxType.EXPENSE else TxType.INCOME })
             }
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Category name") },
-                placeholder = { Text("e.g. Dining out, Freelance, Rent") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            )
-            Text(
-                "Choose an icon",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconChoiceGrid(icons = IconCatalog.ALL, selectedKeys = listOf(icon), onSelect = { icon = it }, modifier = Modifier.fillMaxWidth())
-            Text(
-                "Pick a color",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ColorChoiceRow(colors = Palette.CATEGORY_COLORS, selected = color, onSelect = { color = it }, modifier = Modifier.fillMaxWidth())
-            Button(
-                onClick = {
-                    val cleaned = name.trim()
-                    if (cleaned.isBlank()) {
-                        onInvalid()
-                        return@Button
-                    }
-                    vm.upsertCategory(editing?.id, cleaned, type, icon, color)
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text(if (editing == null) "Create category" else "Save changes")
+            Spacer(Modifier.height(16.dp))
+            Text("Color", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Palette.CATEGORY_COLORS.chunked(8).forEach { row ->
+                    ColorChoiceRow(colors = row, selected = color, onSelect = { color = it })
+                }
             }
+            Spacer(Modifier.height(16.dp))
+            Text("Icon", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Spacer(Modifier.height(8.dp))
+            SearchField(iconQuery, { iconQuery = it }, "Search icons")
+            Spacer(Modifier.height(10.dp))
+            IconChoiceGrid(
+                icons = IconCatalog.ALL.filter { iconQuery.isBlank() || it.label.contains(iconQuery.trim(), ignoreCase = true) || it.key.contains(iconQuery.trim(), ignoreCase = true) },
+                selectedKeys = listOf(icon),
+                onSelect = { icon = it; iconTouched = true },
+            )
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton(if (editing == null) "Create category" else "Save changes", {
+                val cleaned = name.trim()
+                if (cleaned.isEmpty()) error = "Give it a name" else onSave(editing?.id, cleaned, type, icon, color)
+            })
         }
     }
 }
+

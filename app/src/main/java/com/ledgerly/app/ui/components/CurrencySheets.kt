@@ -59,8 +59,8 @@ import com.ledgerly.app.domain.money.SymbolPosition
 import com.ledgerly.app.ui.theme.LedgerTheme
 import java.util.Locale
 
-/** Sample amount used for live previews: −1,356,173.50 */
-private const val PREVIEW_MINOR = -135_617_350L
+/** Sample amount used for live previews: −1,234,567.89 */
+private const val PREVIEW_MINOR = -123_456_789L
 
 /** Live preview line, e.g. "−Rs 1,356,174 · Rs 13.6 L". */
 fun formatPreview(currency: CurrencyInfo): String =

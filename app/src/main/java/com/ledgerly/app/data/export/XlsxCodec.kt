@@ -215,7 +215,7 @@ object XlsxCodec {
     }
 
     private fun parseSharedStrings(bytes: ByteArray): List<String> {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+        val doc = secureXmlFactory().newDocumentBuilder().parse(ByteArrayInputStream(bytes))
         val sis = doc.getElementsByTagName("si")
         val out = mutableListOf<String>()
         for (i in 0 until sis.length) {
@@ -225,7 +225,7 @@ object XlsxCodec {
     }
 
     private fun parseSheet(bytes: ByteArray, sharedStrings: List<String>): ParsedXlsx {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+        val doc = secureXmlFactory().newDocumentBuilder().parse(ByteArrayInputStream(bytes))
         val rowList = doc.getElementsByTagName("row")
         val grid = mutableListOf<Pair<Int, MutableMap<Int, String>>>()
         for (i in 0 until rowList.length) {
@@ -413,4 +413,13 @@ object XlsxCodec {
           <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>
         </styleSheet>
     """.trimIndent()
+}
+/** XML parser hardened against external entities (XXE) — imported files are untrusted. */
+internal fun secureXmlFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+    isExpandEntityReferences = false
+    isXIncludeAware = false
+    runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+    runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+    runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+    runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
 }

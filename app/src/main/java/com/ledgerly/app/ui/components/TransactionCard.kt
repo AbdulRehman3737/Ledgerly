@@ -3,6 +3,8 @@ package com.ledgerly.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +62,7 @@ fun CategoryTile(
     val bottom = if (c.isDark) 0.12f else 0.10f
     Box(
         modifier = modifier
-            .then(if (selected) Modifier.border(2.dp, c.ink, SmoothRoundedShape(17.dp)).padding(4.dp) else Modifier)
+            .then(if (size >= 46.dp) Modifier.border(2.dp, if (selected) c.ink else androidx.compose.ui.graphics.Color.Transparent, SmoothRoundedShape(18.dp)).padding(4.dp) else if (selected) Modifier.border(2.dp, c.ink, SmoothRoundedShape(16.dp)).padding(3.dp) else Modifier)
             .size(size)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(color.copy(alpha = top).compositeOn(c.card), color.copy(alpha = bottom).compositeOn(c.card))))
@@ -90,6 +92,7 @@ fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
  *
  * @param bordered when true the row stands alone on its own card surface.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TransactionRow(
     tx: TransactionWithCategory,
@@ -100,6 +103,8 @@ fun TransactionRow(
     bordered: Boolean = true,
     showDate: Boolean = false,
     showDivider: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     val c = LedgerTheme.colors
     val isIncome = tx.transaction.type == TxType.INCOME
@@ -126,13 +131,35 @@ fun TransactionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open transaction", onClick = onClick) else Modifier)
+                .then(
+                    if (onClick != null || onLongClick != null) Modifier.combinedClickable(
+                        onClickLabel = "Open transaction",
+                        onLongClickLabel = "Select",
+                        onClick = { onClick?.invoke() },
+                        onLongClick = onLongClick,
+                    ) else Modifier,
+                )
+                .background(if (selected) c.primaryContainer.copy(alpha = if (c.isDark) 0.35f else 0.6f) else Color.Transparent)
                 .heightIn(min = 64.dp)
                 .padding(horizontal = 14.dp, vertical = 11.dp)
                 .clearAndSetSemantics { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CategoryTile(icon = IconCatalog.vectorFor(tx.category?.icon, tx.category?.name), color = tint)
+            Box {
+                CategoryTile(
+                    icon = IconCatalog.vectorFor(tx.category?.icon, tx.category?.name),
+                    color = tint,
+                    modifier = Modifier.sharedBounds("tile-" + tx.transaction.id),
+                )
+                if (selected) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.action),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(com.ledgerly.app.R.drawable.ph_check_regular), null, tint = c.onAction, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -148,6 +175,7 @@ fun TransactionRow(
                 color = amountColor,
                 mutedColor = if (isIncome) c.income.copy(alpha = 0.75f) else c.meta,
                 sign = SignMode.ALWAYS,
+                modifier = Modifier.sharedBounds("amount-" + tx.transaction.id),
             )
         }
     }

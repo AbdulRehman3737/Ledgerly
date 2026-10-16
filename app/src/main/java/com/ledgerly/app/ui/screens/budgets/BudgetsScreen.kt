@@ -1,37 +1,27 @@
 package com.ledgerly.app.ui.screens.budgets
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,481 +32,374 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.R
 import com.ledgerly.app.data.db.BudgetEntity
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.domain.icons.IconCatalog
-import com.ledgerly.app.domain.money.Money
 import com.ledgerly.app.domain.model.TxType
+import com.ledgerly.app.domain.money.AmountExpression
+import com.ledgerly.app.domain.money.CurrencyInfo
+import com.ledgerly.app.domain.money.MoneyFormatter
+import com.ledgerly.app.domain.stats.BudgetSuggestions
 import com.ledgerly.app.domain.stats.Statistics
-import com.ledgerly.app.domain.time.PeriodType
-import com.ledgerly.app.domain.time.Periods
+import com.ledgerly.app.domain.time.Period
 import com.ledgerly.app.ui.LedgerViewModel
+import com.ledgerly.app.ui.components.CategoryChoice
+import com.ledgerly.app.ui.components.CategoryTile
 import com.ledgerly.app.ui.components.ConfirmDialog
 import com.ledgerly.app.ui.components.DonutChart
 import com.ledgerly.app.ui.components.DonutSlice
 import com.ledgerly.app.ui.components.EmptyState
-import com.ledgerly.app.ui.components.FractionBar
-import com.ledgerly.app.ui.components.IconCircle
-import com.ledgerly.app.ui.components.animatedLong
-import com.ledgerly.app.ui.theme.AmberWarn
+import com.ledgerly.app.ui.components.Keypad
+import com.ledgerly.app.ui.components.LedgerRule
+import com.ledgerly.app.ui.components.LedgerSheet
+import com.ledgerly.app.ui.components.ListGroup
+import com.ledgerly.app.ui.components.MoneyText
+import com.ledgerly.app.ui.components.PeriodPill
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.SecondaryButton
+import com.ledgerly.app.ui.components.SectionHeader
+import com.ledgerly.app.ui.components.categoryColor
+import com.ledgerly.app.ui.components.ledgerCard
+import com.ledgerly.app.ui.screens.home.BudgetBar
+import com.ledgerly.app.ui.theme.LedgerTheme
+import com.ledgerly.app.ui.theme.LedgerType
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 
-private data class BudgetUi(
-    val budget: BudgetEntity,
-    val category: CategoryEntity?,
-    val spent: Long,
-) {
-    // Overall budget uses categoryId == null and is shown first with a ledger "grand total" treatment.
-    val isOverall: Boolean get() = category == null
-}
+private data class BudgetLine(val budget: BudgetEntity, val category: CategoryEntity?, val spent: Long)
 
+/**
+ * Budgets (spec C8): month stepper; overall ring with what's left and a safe daily amount;
+ * category rows; one CTA. Empty state offers budgets suggested from the last 3 months.
+ */
 @Composable
-fun BudgetsScreen(
-    vm: LedgerViewModel,
-    darkTheme: Boolean,
-) {
+fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
+    val c = LedgerTheme.colors
     val txs by vm.transactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categories by vm.categoriesAll.collectAsStateWithLifecycle()
     val currency = vm.currency()
 
-    var budgetEditor by remember { mutableStateOf<BudgetUi?>(null) }
-    var deleteTarget by remember { mutableStateOf<BudgetUi?>(null) }
+    var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val month = YearMonth.parse(monthKey)
+    val period = Period(month.atDay(1), month.atEndOfMonth())
+    var editor by remember { mutableStateOf<BudgetLine?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var showSuggestions by remember { mutableStateOf(false) }
 
     val catById = categories.associateBy { it.id }
-    val activeCatIds = categories.filter { !it.archived }.map { it.id }.toSet()
-    val period = Periods.of(PeriodType.THIS_MONTH)
-    val monthExpense = Statistics.expense(txs, period)
+    val overall = budgets.firstOrNull { it.categoryId == null }?.let { BudgetLine(it, null, Statistics.expense(txs, period)) }
+    val lines = budgets.mapNotNull { b ->
+        val cat = b.categoryId?.let { catById[it] } ?: return@mapNotNull null
+        if (cat.archived) return@mapNotNull null
+        BudgetLine(b, cat, Statistics.spentForCategory(txs, cat.id, period))
+    }.sortedByDescending { it.spent.toFloat() / it.budget.amountMinor.coerceAtLeast(1) }
+    val suggestions = remember(txs, categories) { BudgetSuggestions.suggest(txs, categories) }
 
-    val overall = budgets.firstOrNull { it.categoryId == null }?.let {
-        BudgetUi(it, null, monthExpense)
-    }
-
-    val list = budgets.mapNotNull { b ->
-        val catId = b.categoryId ?: return@mapNotNull null
-        val cat = catById[catId] ?: return@mapNotNull null
-        BudgetUi(b, cat, Statistics.spentForCategory(txs, b.categoryId ?: 0L, period))
-    }.sortedBy { it.category!!.name.lowercase() }
-
-    val visible = list.filter { it.category!!.id in activeCatIds }
-    val archived = list.filter { it.category!!.id !in activeCatIds }
-
-    // Totals include the overall cap; overall spent counts ALL month spending (not capped per category).
-    val catLimits = visible.sumOf { it.budget.amountMinor }
-    val catSpent = visible.sumOf { it.spent.coerceAtMost(it.budget.amountMinor) }
-    val overallLimit = overall?.budget?.amountMinor ?: 0L
-    val overallSpentCapped = (overall?.spent ?: 0L).coerceAtMost(overallLimit)
-    val totalLimits = catLimits + overallLimit
-    val totalSpent = catSpent + overallSpentCapped
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Budgets",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Budgets", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
             }
+            PeriodPill(
+                label = month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy")),
+                onClick = { monthKey = YearMonth.now().toString() },
+                onPrevious = { monthKey = month.minusMonths(1).toString() },
+                onNext = if (month < YearMonth.now()) ({ monthKey = month.plusMonths(1).toString() }) else null,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
         }
 
-        item { Spacer(Modifier.height(2.dp)) }
-
-        if (overall == null && visible.isEmpty() && archived.isEmpty()) {
+        if (overall == null && lines.isEmpty()) {
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    EmptyState(
-                        icon = Icons.Filled.Savings,
-                        title = "No budgets yet",
-                        message = "Set a monthly overall cap, or a limit for any expense category, and track how close you are.",
-                        actionLabel = "Create a budget",
-                        onAction = {
-                            val first = categories.firstOrNull { it.type == TxType.EXPENSE && !it.archived }
-                            budgetEditor = if (first == null) BudgetUi(BudgetEntity(0, 0, null, 0, com.ledgerly.app.domain.model.BudgetPeriod.MONTHLY, 0), null, 0)
-                            else BudgetUi(BudgetEntity(0, 0, first.id, 0, com.ledgerly.app.domain.model.BudgetPeriod.MONTHLY, 0), first, 0)
-                        },
-                    )
-                }
-            }
-        } else {
-            item {
-                BudgetSummaryCard(totalLimits, totalSpent, currency)
-            }
-
-            if (overall != null) {
-                item {
-                    BudgetCard(
-                        item = overall,
-                        currency = currency,
-                        onChange = { budgetEditor = overall },
-                        onDelete = { deleteTarget = overall },
-                    )
-                }
-            }
-
-            items(visible, key = { it.budget.id }) { item ->
-                BudgetCard(
-                    item = item,
-                    currency = currency,
-                    onChange = { budgetEditor = item },
-                    onDelete = { deleteTarget = item },
+                EmptyState(
+                    icon = ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular),
+                    title = "Give your money a plan",
+                    message = if (suggestions.isNotEmpty()) "We can suggest limits from what you actually spent over the last 3 months."
+                    else "Set a monthly limit overall or for the categories that matter.",
+                    actionLabel = if (suggestions.isNotEmpty()) "Suggest budgets" else "Create a budget",
+                    onAction = { if (suggestions.isNotEmpty()) showSuggestions = true else creating = true },
                 )
-            }
-
-            if (archived.isNotEmpty()) {
-                item {
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
-                        Text(
-                            "Hidden categories",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Budgets for archived categories are paused until you restore them in Settings → Categories.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            OutlinedButton(
-                onClick = {
-                    val first = categories.firstOrNull { it.type == TxType.EXPENSE && !it.archived }
-                    budgetEditor = BudgetUi(BudgetEntity(0, 0, first?.id, 0, com.ledgerly.app.domain.model.BudgetPeriod.MONTHLY, 0), first, 0)
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Set a budget")
-            }
-        }
-        item { Spacer(Modifier.height(90.dp)) }
-    }
-
-    budgetEditor?.let { edit ->
-        BudgetSheet(
-            categories = categories.filter { it.type == TxType.EXPENSE && !it.archived },
-            initial = edit,
-            vm = vm,
-            onDismiss = { budgetEditor = null },
-        )
-    }
-
-    deleteTarget?.let { target ->
-        ConfirmDialog(
-            title = "Delete budget?",
-            message = if (target.isOverall) "Remove your overall monthly budget? Your transactions are not affected." else "Remove the monthly budget for ${target.category!!.name}? Your transactions are not affected.",
-            confirmText = "Delete",
-            onConfirm = { vm.deleteBudget(target.budget.id) },
-            onDismiss = { deleteTarget = null },
-        )
-    }
-}
-
-@Composable
-private fun BudgetSummaryCard(totalLimits: Long, totalSpent: Long, currency: com.ledgerly.app.domain.money.CurrencyInfo) {
-    val fraction = if (totalLimits > 0) totalSpent.toFloat() / totalLimits.toFloat() else 0f
-    val color = when {
-        fraction > 1f -> MaterialTheme.colorScheme.error
-        fraction > 0.8f -> AmberWarn
-        else -> MaterialTheme.colorScheme.primary
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f), RoundedCornerShape(14.dp))
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DonutChart(
-                slices = listOf(DonutSlice(color, totalSpent.toFloat()), DonutSlice(MaterialTheme.colorScheme.surfaceVariant, (totalLimits - totalSpent).coerceAtLeast(0).toFloat())),
-                modifier = Modifier.size(84.dp),
-                stroke = 14.dp,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (suggestions.isNotEmpty()) {
                     Text(
-                        "%.0f%%".format(fraction.coerceIn(0f, 1f) * 100),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            Spacer(Modifier.width(18.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("This month".uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val spent = animatedLong(totalSpent)
-                Text(
-                    Money.format(spent, currency),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    "of " + Money.format(totalLimits, currency) + " budgeted",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        FractionBar(fraction = fraction.coerceIn(0f, 1f), color = color, height = 10.dp)
-    }
-}
-
-@Composable
-private fun BudgetCard(
-    item: BudgetUi,
-    currency: com.ledgerly.app.domain.money.CurrencyInfo,
-    onChange: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val cat = item.category
-    val spent = item.spent
-    val limit = item.budget.amountMinor
-    val fraction = spent.toFloat() / limit.toFloat()
-    val over = spent > limit
-    val isOverall = item.isOverall
-    val color = when {
-        over -> MaterialTheme.colorScheme.error
-        fraction > 0.8f -> AmberWarn
-        isOverall -> MaterialTheme.colorScheme.primary
-        else -> com.ledgerly.app.ui.components.categoryColor(cat!!.colorArgb)
-    }
-    val remaining = limit - spent
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (isOverall) color.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f), RoundedCornerShape(14.dp))
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isOverall) {
-                IconCircle(
-                    icon = Icons.Filled.Savings,
-                    color = color,
-                    size = 42.dp,
-                    iconSize = 21.dp,
-                )
-            } else {
-                IconCircle(
-                    icon = IconCatalog.vectorFor(cat!!.icon, cat!!.name),
-                    color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
-                    size = 42.dp,
-                    iconSize = 21.dp,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(if (isOverall) "Overall" else cat!!.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(if (isOverall) "ALL SPENDING · MONTHLY" else "MONTHLY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(
-                Money.format(limit, currency),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        FractionBar(fraction = fraction.coerceIn(0f, 1f), color = color, height = 9.dp)
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (over) "Over by " + Money.format(-remaining, currency) else "Remaining " + Money.format(remaining, currency),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                Money.format(spent, currency) + " / " + Money.format(limit, currency),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(onClick = onChange) {
-                Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
-            IconButton(onClick = onDelete) {
-                Text("Delete", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BudgetSheet(
-    categories: List<CategoryEntity>,
-    initial: BudgetUi,
-    vm: LedgerViewModel,
-    onDismiss: () -> Unit,
-) {
-    val currency = vm.currency()
-    var selectedCategoryId by rememberSaveable(initial.budget.categoryId) { mutableStateOf(initial.budget.categoryId) }
-    var amount by rememberSaveable(initial.budget.amountMinor) { mutableStateOf(if (initial.budget.amountMinor > 0) Money.toInputString(initial.budget.amountMinor, currency.decimals) else "") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val amountFocus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val scrimInteraction = remember { MutableInteractionSource() }
-    val scrollState = rememberScrollState()
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(Color.Black.copy(alpha = 0.32f))
-                .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .shadow(elevation = 24.dp, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(scrollState)
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally),
-            )
-            Text(
-                if (initial.budget.amountMinor > 0) "Edit budget" else "Set a budget",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                "Category",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 300.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (selectedCategoryId == null) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .clickable {
-                            selectedCategoryId = null
-                            amountFocus.requestFocus()
-                            keyboard?.show()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconCircle(
-                        icon = Icons.Filled.Savings,
-                        color = MaterialTheme.colorScheme.primary,
-                        size = 34.dp,
-                        iconSize = 17.dp,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Overall", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("A cap for ALL monthly spending", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (selectedCategoryId == null) {
-                        Text("Selected", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                categories.forEach { cat ->
-                    val selected = selectedCategoryId == cat.id
-                    Row(
+                        "Or set one yourself",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.secondary,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .clickable {
-                                selectedCategoryId = cat.id
-                                amountFocus.requestFocus()
-                                keyboard?.show()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconCircle(
-                            icon = IconCatalog.vectorFor(cat.icon, cat.name),
-                            color = com.ledgerly.app.ui.components.categoryColor(cat.colorArgb),
-                            size = 34.dp,
-                            iconSize = 17.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(cat.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        if (selected) {
-                            Text("Selected", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { creating = true }
+                            .padding(12.dp),
+                    )
+                }
+            }
+            return@LazyColumn
+        }
+
+        overall?.let { o ->
+            item { OverallCard(o, month, currency, onClick = { editor = o }) }
+        }
+
+        if (lines.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 28.dp)) {
+                    SectionHeader("By category", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    ListGroup {
+                        lines.forEachIndexed { i, line ->
+                            if (i > 0) LedgerRule(startInset = 68.dp)
+                            CategoryBudgetRow(line, currency) { editor = line }
                         }
                     }
                 }
             }
-            OutlinedTextField(
-                value = amount,
-                onValueChange = { amount = com.ledgerly.app.ui.components.sanitizeAmountInput(it, currency.decimals) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(amountFocus),
-                label = { Text("Monthly amount ($currency.code)") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-            )
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text("Cancel")
+        }
+
+        item {
+            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Add a budget", { creating = true }, Modifier.fillMaxWidth())
+                if (suggestions.isNotEmpty()) {
+                    Text(
+                        "Suggest from my last 3 months",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.secondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clip(CircleShape).clickable { showSuggestions = true }.padding(12.dp),
+                    )
+                }
             }
-            if (error != null) {
-                Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+
+    if (creating || editor != null) {
+        BudgetEditorSheet(
+            initial = editor,
+            categories = categories.filter { it.type == TxType.EXPENSE && !it.archived },
+            existing = budgets,
+            currency = currency,
+            onSave = { categoryId, amount ->
+                if (categoryId == null) vm.upsertOverallBudget(amount) else vm.upsertBudget(categoryId, amount)
+                creating = false
+                editor = null
+            },
+            onDelete = editor?.let { line ->
+                {
+                    if (line.category == null) vm.deleteOverallBudget() else vm.deleteBudget(line.budget.id)
+                    editor = null
+                }
+            },
+            onDismiss = { creating = false; editor = null },
+        )
+    }
+    if (showSuggestions) {
+        SuggestionsSheet(
+            suggestions = suggestions,
+            currency = currency,
+            onApply = { chosen ->
+                chosen.forEach { s -> if (s.category == null) vm.upsertOverallBudget(s.amountMinor) else vm.upsertBudget(s.category.id, s.amountMinor) }
+                showSuggestions = false
+            },
+            onDismiss = { showSuggestions = false },
+        )
+    }
+}
+
+@Composable
+private fun OverallCard(line: BudgetLine, month: YearMonth, currency: CurrencyInfo, onClick: () -> Unit) {
+    val c = LedgerTheme.colors
+    val limit = line.budget.amountMinor
+    val left = limit - line.spent
+    val fraction = line.spent.toFloat() / limit.coerceAtLeast(1)
+    val color = when {
+        fraction > 1f -> c.expense
+        fraction >= 0.8f -> c.warning
+        else -> c.pine
+    }
+    val isCurrent = month == YearMonth.now()
+    val daysLeft = if (isCurrent) month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1 else 0
+    Row(
+        Modifier.fillMaxWidth().ledgerCard().clickable(onClickLabel = "Edit overall budget", onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DonutChart(
+            slices = listOf(DonutSlice(color, line.spent.coerceAtMost(limit).toFloat(), "Spent"), DonutSlice(androidx.compose.ui.graphics.Color.Transparent, (limit - line.spent).coerceAtLeast(0).toFloat(), "Left")),
+            size = 112.dp,
+            stroke = 12.dp,
+            centerLabel = "Used",
+            centerValue = "${(fraction * 100).toInt()}%",
+        )
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Overall", style = MaterialTheme.typography.labelMedium, color = c.meta)
+            Text(if (left >= 0) "Left to spend" else "Over budget by", style = MaterialTheme.typography.bodySmall, color = c.secondary)
+            MoneyText(kotlin.math.abs(left), currency, MaterialTheme.typography.titleLarge, color = if (left >= 0) c.ink else c.expense, mutedColor = c.meta)
+            Spacer(Modifier.height(6.dp))
+            Text("${MoneyFormatter.format(line.spent, currency)} of ${MoneyFormatter.format(limit, currency)}", style = MaterialTheme.typography.bodySmall, color = c.meta)
+            if (isCurrent && left > 0) {
+                Text("${MoneyFormatter.format(left / daysLeft.coerceAtLeast(1), currency)}/day for $daysLeft days", style = MaterialTheme.typography.bodySmall, color = c.meta)
             }
-            Button(
-                onClick = {
-                    val minor = Money.parse(amount, currency.decimals)
-                    if (minor == null || minor <= 0) {
-                        error = "Enter a valid monthly amount"
-                        return@Button
+        }
+    }
+}
+
+@Composable
+private fun CategoryBudgetRow(line: BudgetLine, currency: CurrencyInfo, onClick: () -> Unit) {
+    val c = LedgerTheme.colors
+    val cat = line.category!!
+    val limit = line.budget.amountMinor
+    val fraction = line.spent.toFloat() / limit.coerceAtLeast(1)
+    val color = categoryColor(cat.colorArgb)
+    val barColor = when {
+        fraction > 1f -> c.expense
+        fraction >= 0.8f -> c.warning
+        else -> color
+    }
+    val left = limit - line.spent
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Edit ${cat.name} budget", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryTile(IconCatalog.vectorFor(cat.icon, cat.name), color)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(cat.name, style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
+                Text(
+                    if (left >= 0) "${MoneyFormatter.format(left, currency)} left" else "Over by ${MoneyFormatter.format(-left, currency)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (left >= 0) c.secondary else c.expense,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            BudgetBar(fraction, barColor)
+            Spacer(Modifier.height(4.dp))
+            Text("${MoneyFormatter.format(line.spent, currency)} of ${MoneyFormatter.format(limit, currency)}", style = MaterialTheme.typography.labelSmall, color = c.meta)
+        }
+    }
+}
+
+@Composable
+private fun BudgetEditorSheet(
+    initial: BudgetLine?,
+    categories: List<CategoryEntity>,
+    existing: List<BudgetEntity>,
+    currency: CurrencyInfo,
+    onSave: (Long?, Long) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val c = LedgerTheme.colors
+    // 0 = overall; otherwise a category id
+    var target by remember { mutableStateOf(initial?.category?.id ?: if (existing.none { it.categoryId == null }) 0L else categories.firstOrNull()?.id ?: 0L) }
+    var raw by remember { mutableStateOf(initial?.let { AmountExpression.fromMinor(it.budget.amountMinor, currency.decimals).raw } ?: "") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val expr = AmountExpression(raw)
+    val value = expr.evaluateMinor(currency.decimals)
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (initial == null) "New budget" else "Edit budget", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                if (onDelete != null) {
+                    Text(
+                        "Delete",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.expense,
+                        modifier = Modifier.clip(CircleShape).clickable { confirmDelete = true }.padding(10.dp),
+                    )
+                }
+            }
+            if (initial == null) {
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Column(
+                            Modifier.clip(CircleShape).clickable { target = 0L }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CategoryTile(ImageVector.vectorResource(R.drawable.ph_wallet_regular), c.pine, size = 48.dp, iconSize = 24.dp, selected = target == 0L)
+                            Spacer(Modifier.height(6.dp))
+                            Text("Overall", style = MaterialTheme.typography.labelMedium, color = if (target == 0L) c.ink else c.secondary)
+                        }
                     }
-                    val catId = selectedCategoryId
-                    if (catId == null) vm.upsertOverallBudget(minor) else vm.upsertBudget(catId, minor)
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text("Save budget")
+                    items(categories, key = { it.id }) { cat ->
+                        CategoryChoice(cat, selected = target == cat.id, onClick = { target = cat.id })
+                    }
+                }
             }
+            Spacer(Modifier.height(12.dp))
+            Text("Monthly limit", style = MaterialTheme.typography.labelMedium, color = c.meta, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                MoneyText(value ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            Keypad(expr, currency.decimals, currency.decimalSeparator, onChange = { raw = it.raw })
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(
+                text = if (expr.hasOperator) "= " + (value?.let { MoneyFormatter.format(it, currency) } ?: "…") else "Save budget",
+                enabled = (value ?: 0L) > 0L,
+                onClick = {
+                    if (expr.hasOperator) { value?.let { raw = AmountExpression.fromMinor(it, currency.decimals).raw } }
+                    else value?.let { onSave(target.takeIf { it != 0L }, it) }
+                },
+            )
+        }
+    }
+    if (confirmDelete && onDelete != null) {
+        ConfirmDialog(
+            title = "Delete this budget?",
+            message = "Your transactions are not affected.",
+            confirmText = "Delete",
+            onConfirm = onDelete,
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun SuggestionsSheet(
+    suggestions: List<BudgetSuggestions.Suggestion>,
+    currency: CurrencyInfo,
+    onApply: (List<BudgetSuggestions.Suggestion>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LedgerTheme.colors
+    var chosen by remember { mutableStateOf(suggestions.take(6).toSet()) }
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 12.dp)) {
+            Text("Suggested budgets", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text("Based on your average monthly spending over the last 3 months.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                items(suggestions) { s ->
+                    val on = s in chosen
+                    Row(
+                        Modifier.fillMaxWidth().clip(com.ledgerly.app.ui.components.LedgerShapes.Small)
+                            .clickable(role = Role.Checkbox) { chosen = if (on) chosen - s else chosen + s }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(CircleShape).background(if (on) c.action else c.fill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (on) Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), null, tint = c.onAction, modifier = Modifier.size(14.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(s.category?.name ?: "Overall (all spending)", style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
+                        Text(MoneyFormatter.format(s.amountMinor, currency), style = LedgerType.rowAmount, color = c.ink)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton("Apply ${chosen.size} budgets", { onApply(chosen.toList()) }, enabled = chosen.isNotEmpty())
         }
     }
 }

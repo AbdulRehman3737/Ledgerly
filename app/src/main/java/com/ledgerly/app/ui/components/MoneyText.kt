@@ -84,9 +84,12 @@ fun MoneyText(
     SideEffect { previous[0] = amountMinor }
 
     Row(modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.Top) {
-        if (parts.sign.isNotEmpty()) Text(parts.sign, style = style, color = color)
+        // The sign sits with the small symbol so it never floats beside the large digits.
+        if (parts.sign.isNotEmpty() && parts.symbolAfter) {
+            Text(parts.sign, style = smallStyle.copy(color = color), modifier = Modifier.padding(top = symbolTopPad))
+        }
         if (!parts.symbolAfter) {
-            Text(parts.symbol, style = smallStyle, modifier = Modifier.padding(top = symbolTopPad, end = with(density) { (style.fontSize.value * 0.08f).sp.toDp() }))
+            Text(buildAnnotatedString { withStyle(SpanStyle(color = color)) { append(parts.sign) }; append(parts.symbol) }, style = smallStyle, modifier = Modifier.padding(top = symbolTopPad, end = with(density) { (style.fontSize.value * 0.08f).sp.toDp() }))
         }
         OdometerDigits(parts.integer, style, color, rollingUp)
         if (parts.fraction.isNotEmpty()) {

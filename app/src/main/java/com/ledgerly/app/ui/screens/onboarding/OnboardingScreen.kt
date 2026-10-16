@@ -1,5 +1,15 @@
 package com.ledgerly.app.ui.screens.onboarding
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,180 +25,187 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.ledgerly.app.R
 import com.ledgerly.app.domain.money.Currencies
-import com.ledgerly.app.ui.components.heroSurface
-import androidx.compose.runtime.remember
+import com.ledgerly.app.domain.money.FormatPrefs
 import com.ledgerly.app.ui.LedgerViewModel
-import com.ledgerly.app.ui.theme.LightPrimary
+import com.ledgerly.app.ui.components.CurrencyPickerSheet
+import com.ledgerly.app.ui.components.MoneyText
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.heroSurface
+import com.ledgerly.app.ui.components.ledgerCard
+import com.ledgerly.app.ui.theme.LedgerTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+/**
+ * Onboarding (spec C8, C10): 1) brand welcome on ruled pine with an odometer demo,
+ * 2) currency detected from the device with a live preview, 3) start fresh, import from
+ * Money Manager, or restore a backup.
+ */
 @Composable
 fun OnboardingScreen(vm: LedgerViewModel, showIntro: Boolean, darkTheme: Boolean) {
-    var step by rememberSaveable { mutableIntStateOf(0) }
-
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
-            when {
-                showIntro && step == 0 -> WelcomeStep(
-                    darkTheme = darkTheme,
-                    onNext = { step = 1 },
-                )
-                else -> CurrencyStep(
-                    vm = vm,
-                    onBack = if (showIntro && step == 1) ({ step = 0 }) else null,
-                )
+    var step by rememberSaveable { mutableIntStateOf(if (showIntro) 0 else 1) }
+    var currencyCode by rememberSaveable { mutableStateOf(Currencies.deviceDefault()) }
+    Box(Modifier.fillMaxSize().background(LedgerTheme.colors.canvas)) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally { it * dir / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 4 } + fadeOut())
+            },
+            label = "onboarding",
+        ) { s ->
+            when (s) {
+                0 -> WelcomeStep(onNext = { step = 1 })
+                1 -> CurrencyStep(currencyCode, { currencyCode = it }, onBack = if (showIntro) ({ step = 0 }) else null, onNext = { step = 2 })
+                else -> StartStep(vm, currencyCode, onBack = { step = 1 })
             }
         }
     }
 }
 
 @Composable
-private fun WelcomeStep(darkTheme: Boolean, onNext: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 32.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(88.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.AccountBalanceWallet,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(48.dp),
-            )
-        }
-        Spacer(Modifier.height(28.dp))
-        Text(
-            "Your money,\nfriendly again.",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Ledgerly is a private money tracker that works completely on your device. No accounts, no internet, no ads — just clean numbers.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(32.dp))
-
-        FeatureRow(Icons.Filled.CloudOff, "100% offline", "Works in airplane mode. Nothing is uploaded anywhere.")
-        FeatureRow(Icons.Filled.Lock, "Your data stays yours", "Stored only on this device with instant local persistence.")
-        FeatureRow(Icons.Filled.AccountBalanceWallet, "One clean ledger", "Every transaction in a single, open account book.")
-
-        Spacer(Modifier.height(36.dp))
-        Button(
-            onClick = onNext,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Text("Get started", style = MaterialTheme.typography.titleMedium)
-        }
+private fun WelcomeStep(onNext: () -> Unit) {
+    val c = LedgerTheme.colors
+    var demo by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        delay(400)
+        demo = 2_128_900
+        delay(1400)
+        demo = 2_448_900
     }
-}
-
-@Composable
-private fun FeatureRow(icon: ImageVector, title: String, subtitle: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun CurrencyStep(vm: LedgerViewModel, onBack: (() -> Unit)?) {
-    var currencyCode by rememberSaveable { mutableStateOf(Currencies.deviceDefault()) }
-    var showPicker by remember { mutableStateOf(false) }
-    val lc = com.ledgerly.app.ui.theme.LedgerTheme.colors
-    val info = Currencies.resolve(currencyCode)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-    ) {
-        if (onBack != null) {
-            TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) { Text("Back") }
-        }
-        Text(
-            "Open your ledger",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            "Everything lives in one private account book on this device. Choose the currency you will post amounts in.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Currency".uppercase(),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .heroSurface()
-                .clickable { showPicker = true }
-                .padding(18.dp),
+            Modifier.fillMaxWidth().weight(1f).heroSurface().padding(28.dp),
+            verticalArrangement = Arrangement.Bottom,
         ) {
-            Text(info.code + " · " + info.name.replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = lc.onHero)
-            com.ledgerly.app.ui.components.MoneyText(135_617_300, info, MaterialTheme.typography.displaySmall, color = lc.onHero, mutedColor = lc.heroMuted, display = true)
-            Text("Tap to change", style = MaterialTheme.typography.bodySmall, color = lc.heroMuted)
-        }
-        if (showPicker) {
-            com.ledgerly.app.ui.components.CurrencyPickerSheet(
-                selectedCode = currencyCode,
-                prefs = com.ledgerly.app.domain.money.FormatPrefs(),
-                onSelect = { currencyCode = it; showPicker = false },
-                onDismiss = { showPicker = false },
+            Icon(ImageVector.vectorResource(R.drawable.ic_launcher_foreground), null, tint = c.onHero, modifier = Modifier.size(84.dp))
+            Spacer(Modifier.weight(1f))
+            MoneyText(demo, Currencies.resolve(Currencies.deviceDefault()), MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
+            Spacer(Modifier.height(18.dp))
+            Text("Your money,\non paper.", style = MaterialTheme.typography.displayMedium, color = c.onHero)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "A calm, private ledger. No account, no internet, no ads — everything stays on this phone.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = c.heroMuted,
             )
+        }
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton("Get started", onNext)
+    }
+}
+
+@Composable
+private fun CurrencyStep(code: String, onCode: (String) -> Unit, onBack: (() -> Unit)?, onNext: () -> Unit) {
+    val c = LedgerTheme.colors
+    var showPicker by remember { mutableStateOf(false) }
+    val info = Currencies.resolve(code)
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp).verticalScroll(rememberScrollState())) {
+        if (onBack != null) {
+            com.ledgerly.app.ui.components.CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+            Spacer(Modifier.height(20.dp))
+        }
+        Text("Your currency", style = MaterialTheme.typography.displaySmall, color = c.ink)
+        Spacer(Modifier.height(8.dp))
+        Text("We picked this from your phone's settings. You can change it any time.", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().heroSurface().clickable(role = Role.Button) { showPicker = true }.padding(20.dp)) {
+            Text("${info.code} · ${info.name.replaceFirstChar { it.titlecase() }}", style = MaterialTheme.typography.titleSmall, color = c.onHero)
+            Spacer(Modifier.height(6.dp))
+            MoneyText(135_617_300, info, MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
+            Spacer(Modifier.height(6.dp))
+            Text("Tap to change", style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
         }
         Spacer(Modifier.height(24.dp))
-        com.ledgerly.app.ui.components.PrimaryButton("Open my ledger", onClick = { vm.ensureInitialized(currencyCode) })
+        PrimaryButton("Continue", onNext)
+    }
+    if (showPicker) {
+        CurrencyPickerSheet(code, FormatPrefs(), onSelect = { onCode(it); showPicker = false }, onDismiss = { showPicker = false })
+    }
+}
+
+@Composable
+private fun StartStep(vm: LedgerViewModel, currencyCode: String, onBack: () -> Unit) {
+    val c = LedgerTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val toast: (String) -> Unit = { Toast.makeText(context.applicationContext, it, Toast.LENGTH_LONG).show() }
+    val xlsx = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            vm.ensureInitialized(currencyCode).join()
+            if (bytes == null) return@launch toast("That file couldn't be read.")
+            val r = vm.importXlsx(bytes)
+            toast(if (r.isSuccess) "Imported ${r.addedTransactions} transactions" else r.warnings.firstOrNull() ?: "Nothing was imported.")
+        }
+    }
+    val json = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
+            vm.ensureInitialized(currencyCode).join()
+            val r = vm.importJson(raw)
+            toast(if (r.isSuccess) "Restored ${r.addedTransactions} transactions" else r.warnings.firstOrNull() ?: "Nothing was imported.")
+        }
+    }
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp).verticalScroll(rememberScrollState())) {
+        com.ledgerly.app.ui.components.CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+        Spacer(Modifier.height(20.dp))
+        Text("How do you want to start?", style = MaterialTheme.typography.displaySmall, color = c.ink)
+        Spacer(Modifier.height(24.dp))
+        StartOption(R.drawable.ph_sparkle_regular, "Start fresh", "An empty ledger with sensible categories.") { vm.ensureInitialized(currencyCode) }
+        Spacer(Modifier.height(12.dp))
+        StartOption(R.drawable.ph_file_xls_regular, "Switching from Money Manager?", "Import your .xlsx export and keep your history.") {
+            xlsx.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
+        }
+        Spacer(Modifier.height(12.dp))
+        StartOption(R.drawable.ph_upload_simple_regular, "Restore a backup", "Pick a Ledgerly .json backup.") {
+            json.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+    }
+}
+
+@Composable
+private fun StartOption(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    val c = LedgerTheme.colors
+    Row(
+        Modifier.fillMaxWidth().ledgerCard().clickable(role = Role.Button, onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(c.fill), contentAlignment = Alignment.Center) {
+            Icon(ImageVector.vectorResource(icon), null, tint = c.ink, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.meta)
+        }
+        Icon(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), null, tint = c.meta, modifier = Modifier.size(16.dp))
     }
 }

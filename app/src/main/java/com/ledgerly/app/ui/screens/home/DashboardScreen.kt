@@ -80,6 +80,19 @@ import com.ledgerly.app.ui.components.HeroCard
 import com.ledgerly.app.ui.components.HeroStat
 import com.ledgerly.app.ui.components.MoneyText
 import com.ledgerly.app.domain.money.MoneyFormatter
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import com.ledgerly.app.ui.components.ledgerCard
+import com.ledgerly.app.ui.components.SectionHeader
+import com.ledgerly.app.ui.components.ListGroup
+import com.ledgerly.app.ui.components.CategoryTile
+import com.ledgerly.app.ui.components.categoryColor
+import com.ledgerly.app.domain.icons.IconCatalog
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -139,40 +152,34 @@ fun DashboardScreen(
             }
 
             item {
-                MonthSummaryCard(
+                BudgetStatusCard(
                     selectedMonth = selectedMonth,
-                    period = period,
-                    txs = txs,
-                    currency = currency,
-                    darkTheme = darkTheme,
-                )
-            }
-
-            item {
-                BudgetsOverviewCard(
-                    period = period,
                     budgets = budgets,
-                    categories = categoriesAll,
                     txs = txs,
                     currency = currency,
-                    darkTheme = darkTheme,
-                    onNavigate = { onNavigate("budgets") },
+                    onOpen = { onNavigate("budgets") },
                 )
             }
 
             val top = Statistics.topCategories(txs, TxType.EXPENSE, 5, period)
             if (top.isNotEmpty()) {
                 item {
-                    TopCategoriesCard(top = top, currency = currency)
+                    WhereItWentCard(
+                        top = top,
+                        total = Statistics.expense(txs, period),
+                        currency = currency,
+                        onOpenCategory = { onNavigate("history?cat=$it") },
+                    )
                 }
             }
         }
     }
 
     if (showMonthSheet) {
-        MonthPickerSheet(
+        com.ledgerly.app.ui.components.MonthPickerSheet(
+            firstMonth = txs.minOfOrNull { it.transaction.dateEpochDay }?.let { YearMonth.from(java.time.LocalDate.ofEpochDay(it)) },
             selected = selectedMonth,
-            onSelect = { selectedMonthKey = it.toString(); showMonthSheet = false },
+            onSelect = { m -> if (m != null) selectedMonthKey = m.toString(); showMonthSheet = false },
             onDismiss = { showMonthSheet = false },
         )
     }
@@ -313,184 +320,136 @@ private fun RecentActivityCard(
     }
 }
 
+/**
+ * Budget status (spec C8 Home): with an overall budget, what's left and a safe daily amount;
+ * otherwise a one-line nudge that can be dismissed for the session.
+ */
 @Composable
-private fun MonthSummaryCard(
+private fun BudgetStatusCard(
     selectedMonth: YearMonth,
-    period: Period,
-    txs: List<TransactionWithCategory>,
-    currency: CurrencyInfo,
-    darkTheme: Boolean,
-) {
-    val income = Statistics.income(txs, period)
-    val expense = Statistics.expense(txs, period)
-    val total = income + expense
-    val incomeColor = if (darkTheme) IncomeGreenDark else IncomeGreen
-    val expenseColor = if (darkTheme) ExpenseRedDark else ExpenseRed
-    val hasActivity = total > 0
-
-    LedgerSection {
-        LedgerHeader(title = selectedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")))
-        if (!hasActivity) {
-            Text(
-                "No income or spending in ${selectedMonth.format(DateTimeFormatter.ofPattern("MMMM")).lowercase()}.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@LedgerSection
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DonutChart(
-                slices = listOf(
-                    DonutSlice(incomeColor, income.toFloat()),
-                    DonutSlice(expenseColor, expense.toFloat()),
-                ),
-                modifier = Modifier.size(92.dp),
-                stroke = 14.dp,
-                gapDegrees = 4f,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Net", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        Money.compact(income - expense, currency),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            Spacer(Modifier.width(18.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DonutLegendRow("Income", income, total, currency, incomeColor)
-                DonutLegendRow("Expenses", expense, total, currency, expenseColor)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DonutLegendRow(label: String, amount: Long, total: Long, currency: CurrencyInfo, color: Color) {
-    val fraction = if (total > 0) amount.toFloat() / total.toFloat() else 0f
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text(Money.format(amount, currency), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        }
-        FractionBar(fraction = fraction, color = color, height = 3.dp)
-    }
-}
-
-@Composable
-private fun TopCategoriesCard(top: List<CatStat>, currency: CurrencyInfo) {
-    LedgerSection {
-        LedgerHeader(title = "Biggest spending")
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val max = top.first().amountMinor.coerceAtLeast(1)
-            top.forEach { stat ->
-                val color = com.ledgerly.app.ui.components.categoryColor(stat.category.colorArgb)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stat.category.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        Text(
-                            Money.format(stat.amountMinor, currency),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    FractionBar(fraction = stat.amountMinor.toFloat() / max.toFloat(), color = color, height = 4.dp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BudgetsOverviewCard(
-    period: Period,
     budgets: List<BudgetEntity>,
-    categories: List<CategoryEntity>,
     txs: List<TransactionWithCategory>,
     currency: CurrencyInfo,
-    darkTheme: Boolean,
-    onNavigate: () -> Unit,
+    onOpen: () -> Unit,
 ) {
-    if (budgets.isEmpty()) {
-        LedgerSection {
-            LedgerHeader(title = "Budgets", actionLabel = "Create", onAction = onNavigate)
-            Text(
-                "Set monthly limits for the categories that matter.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onNavigate) { Text("Create a budget") }
+    val c = LedgerTheme.colors
+    var dismissed by rememberSaveable { mutableStateOf(false) }
+    val overall = budgets.firstOrNull { it.categoryId == null }?.amountMinor?.takeIf { it > 0 }
+    if (overall == null) {
+        if (dismissed) return
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.primaryContainer)
+                .clickable(onClick = onOpen)
+                .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular), null, tint = c.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            Text("Set a monthly budget", style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Dismiss") { dismissed = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ImageVector.vectorResource(R.drawable.ph_x_regular), "Dismiss", tint = c.onPrimaryContainer, modifier = Modifier.size(16.dp))
+            }
         }
         return
     }
-    val catById = categories.associateBy { it.id }
-    LedgerSection {
-        LedgerHeader(title = "Budgets", actionLabel = "Manage", onAction = onNavigate)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            budgets.take(3).forEach { budget ->
-                val catId = budget.categoryId ?: return@forEach
-                val cat = catById[catId] ?: return@forEach
-                val spent = Statistics.spentForCategory(txs, catId, period)
-                val fraction = spent.toFloat() / budget.amountMinor.toFloat()
-                val over = spent > budget.amountMinor
-                val color = when {
-                    over -> MaterialTheme.colorScheme.error
-                    fraction > 0.8f -> if (darkTheme) AmberWarnDark else AmberWarn
-                    else -> com.ledgerly.app.ui.components.categoryColor(cat.colorArgb)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(cat.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        Text(
-                            Money.format(spent, currency) + " / " + Money.format(budget.amountMinor, currency),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    FractionBar(fraction = fraction.coerceIn(0f, 1f), color = color, height = 4.dp)
+    val period = Period(selectedMonth.atDay(1), selectedMonth.atEndOfMonth())
+    val spent = Statistics.expense(txs, period)
+    val left = overall - spent
+    val isCurrent = selectedMonth == YearMonth.now()
+    val daysLeft = if (isCurrent) selectedMonth.lengthOfMonth() - java.time.LocalDate.now().dayOfMonth + 1 else 0
+    val fraction = (spent.toFloat() / overall).coerceAtLeast(0f)
+    val barColor = when {
+        fraction > 1f -> c.expense
+        fraction >= 0.8f -> c.warning
+        else -> c.pine
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .ledgerCard()
+            .clickable(onClick = onOpen)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(if (left >= 0) "Left to spend" else "Over budget by", style = MaterialTheme.typography.labelMedium, color = c.meta)
+                MoneyText(kotlin.math.abs(left), currency, MaterialTheme.typography.titleLarge, color = if (left >= 0) c.ink else c.expense, mutedColor = c.meta)
+            }
+            if (isCurrent && left > 0 && daysLeft > 0) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Safe per day", style = MaterialTheme.typography.labelMedium, color = c.meta)
+                    Text(MoneyFormatter.format(left / daysLeft, currency), style = MaterialTheme.typography.titleSmall, color = c.ink)
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        BudgetBar(fraction, barColor)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "${MoneyFormatter.format(spent, currency)} of ${MoneyFormatter.format(overall, currency)}" +
+                if (isCurrent) " · $daysLeft days left" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.meta,
+        )
+    }
+}
+
+/** 8dp budget bar; when over, the fill is rescaled and a gap marks 100% (spec C7 progress bar). */
+@Composable
+fun BudgetBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
+    val c = LedgerTheme.colors
+    val animated by animateFloatAsState(fraction.coerceIn(0f, 1.25f), label = "budgetBar")
+    Canvas(modifier.fillMaxWidth().height(8.dp)) {
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(if (c.isDark) Color.White.copy(alpha = 0.08f) else c.ink.copy(alpha = 0.07f), cornerRadius = r)
+        val scale = if (animated > 1f) 1f / animated else 1f
+        drawRoundRect(color, size = Size(size.width * animated * scale, size.height), cornerRadius = r)
+        if (animated > 1f) {
+            drawRect(c.card, topLeft = Offset(size.width * scale - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** "Where it went": category tiles with their share of the month's spending; tap opens Activity filtered. */
 @Composable
-private fun MonthPickerSheet(
-    selected: YearMonth,
-    onSelect: (YearMonth) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    val now = YearMonth.now()
-    val months = (0L downTo 11L).map { now.minusMonths(it) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            Text(
-                "Choose month",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            months.forEach { m ->
-                val active = selected == m
-                TextButton(
-                    onClick = { onSelect(m) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+private fun WhereItWentCard(top: List<CatStat>, total: Long, currency: CurrencyInfo, onOpenCategory: (Long) -> Unit) {
+    val c = LedgerTheme.colors
+    Column(Modifier.padding(top = 12.dp)) {
+        SectionHeader("Where it went", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+        ListGroup {
+            top.forEachIndexed { i, stat ->
+                val color = categoryColor(stat.category.colorArgb)
+                val share = if (total > 0) stat.amountMinor.toFloat() / total else 0f
+                if (i > 0) LedgerRule(startInset = 68.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClickLabel = "Show ${stat.category.name} transactions") { onOpenCategory(stat.category.id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        m.format(DateTimeFormatter.ofPattern("MMMM yyyy")) + if (m == now) "  · Current" else "",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    CategoryTile(IconCatalog.vectorFor(stat.category.icon, stat.category.name), color)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stat.category.name, style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
+                            MoneyText(stat.amountMinor, currency, LedgerType.rowAmount, color = c.ink, mutedColor = c.meta)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BudgetBar(share, color, Modifier.weight(1f))
+                            Spacer(Modifier.width(10.dp))
+                            Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = c.meta)
+                        }
+                    }
                 }
             }
         }

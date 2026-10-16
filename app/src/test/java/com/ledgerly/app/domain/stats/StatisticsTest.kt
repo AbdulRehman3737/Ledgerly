@@ -104,4 +104,20 @@ class StatisticsTest {
         assertEquals(listOf(400L, 400L, 500L), series.take(3))
         assertEquals(500L, series.last())
     }
+
+    @Test
+    fun `buckets adapt to the period length`() {
+        val month = Period(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))
+        val txs = listOf(tx(1, 2, TxType.EXPENSE, 300, LocalDate.of(2026, 10, 5)), tx(2, 1, TxType.INCOME, 900, LocalDate.of(2026, 10, 5)))
+        val daily = Statistics.buckets(txs, month)
+        assertEquals(31, daily.size)
+        assertEquals(300L, daily[4].expense)
+        assertEquals(900L, daily[4].income)
+        val quarter = Period(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 10, 31))
+        assert(Statistics.buckets(txs, quarter).size in 13..14)
+        val year = Period(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31))
+        val monthly = Statistics.buckets(txs, year)
+        assertEquals(12, monthly.size)
+        assertEquals(300L, monthly[9].expense)
+    }
 }

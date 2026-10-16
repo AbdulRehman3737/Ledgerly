@@ -1,68 +1,96 @@
 package com.ledgerly.app.ui.screens.add
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.R
+import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.data.db.TransactionWithCategory
-import com.ledgerly.app.domain.money.Money
+import com.ledgerly.app.domain.icons.IconCatalog
 import com.ledgerly.app.domain.model.TxType
+import com.ledgerly.app.domain.money.AmountExpression
+import com.ledgerly.app.domain.money.MoneyFormatter
+import com.ledgerly.app.domain.stats.CategoryRanking
 import com.ledgerly.app.ui.LedgerViewModel
-import com.ledgerly.app.ui.components.AmountInput
-import com.ledgerly.app.ui.components.CategoryGrid
+import com.ledgerly.app.ui.components.CategoryChoice
+import com.ledgerly.app.ui.components.CategoryTile
+import com.ledgerly.app.ui.components.ConfirmDialog
 import com.ledgerly.app.ui.components.DatePickerDialog
-import com.ledgerly.app.ui.components.TypeSegmented
-import com.ledgerly.app.ui.theme.ExpenseRed
-import com.ledgerly.app.ui.theme.ExpenseRedDark
-import com.ledgerly.app.ui.theme.IncomeGreen
-import com.ledgerly.app.ui.theme.IncomeGreenDark
+import com.ledgerly.app.ui.components.Keypad
+import com.ledgerly.app.ui.components.LedgerSheet
+import com.ledgerly.app.ui.components.LedgerShapes
+import com.ledgerly.app.ui.components.MetaChip
+import com.ledgerly.app.ui.components.MoneyText
+import com.ledgerly.app.ui.components.PrimaryButton
+import com.ledgerly.app.ui.components.SearchField
+import com.ledgerly.app.ui.components.SegmentedControl
+import com.ledgerly.app.ui.components.categoryColor
+import com.ledgerly.app.ui.theme.LedgerTheme
+import com.ledgerly.app.ui.theme.LedgerType
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Add / edit transaction (spec C7, C8): type switch, serif amount driven by a calculator keypad,
+ * frequency-ranked quick categories, account/date/note chips, one primary action.
+ * Long-press Save = "save and add another". Editing shows Delete.
+ */
 @Composable
 fun AddTransactionSheet(
     vm: LedgerViewModel,
@@ -70,187 +98,356 @@ fun AddTransactionSheet(
     editing: TransactionWithCategory?,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
+    onDeleted: ((TransactionWithCategory) -> Unit)? = null,
+    onSavedAnother: (() -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val c = LedgerTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val currency = vm.currency()
+    val allCategories by vm.categoriesActive.collectAsStateWithLifecycle()
+    val txs by vm.transactions.collectAsStateWithLifecycle()
+    val editId = editing?.transaction?.id
 
-    var type by rememberSaveable { mutableStateOf(editing?.transaction?.type ?: TxType.EXPENSE) }
-    var amount by rememberSaveable(editing?.transaction?.id) { mutableStateOf(if (editing != null) Money.toInputString(editing.transaction.amountMinor, currency.decimals) else "") }
-    var selectedCategoryId by rememberSaveable(editing?.transaction?.id) { mutableStateOf(editing?.category?.id ?: 0L) }
-    var note by rememberSaveable(editing?.transaction?.id) { mutableStateOf(editing?.transaction?.note ?: "") }
-    var date by rememberSaveable(editing?.transaction?.id) { mutableStateOf(LocalDate.ofEpochDay(editing?.transaction?.dateEpochDay ?: LocalDate.now().toEpochDay())) }
+    var type by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.type ?: TxType.EXPENSE) }
+    var raw by rememberSaveable(editId) {
+        mutableStateOf(if (editing != null) AmountExpression.fromMinor(editing.transaction.amountMinor, currency.decimals).raw else "")
+    }
+    val expression = AmountExpression(raw)
+    var categoryId by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.categoryId ?: 0L) }
+    var categoryTouched by rememberSaveable(editId) { mutableStateOf(editing != null) }
+    var note by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.note ?: "") }
+    var date by rememberSaveable(editId) {
+        mutableStateOf(LocalDate.ofEpochDay(editing?.transaction?.dateEpochDay ?: LocalDate.now().toEpochDay()))
+    }
+    var editingNote by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAllCategories by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val shake = remember { Animatable(0f) }
 
-    val categories = vm.categoriesActive.collectAsStateWithLifecycle().value.filter { it.type == type }
-    val validSelectedId = if (selectedCategoryId != 0L && categories.any { it.id == selectedCategoryId }) selectedCategoryId else 0L
-    val accent = when (type) {
-        TxType.INCOME -> if (darkTheme) IncomeGreenDark else IncomeGreen
-        TxType.EXPENSE -> if (darkTheme) ExpenseRedDark else ExpenseRed
+    val today = LocalDate.now().toEpochDay()
+    val ranked = remember(allCategories, txs, type) { CategoryRanking.rank(allCategories, txs, type, today) }
+
+    // Default / repair the category whenever the type changes: it must always match the type.
+    LaunchedEffect(type, ranked) {
+        if (ranked.none { it.id == categoryId }) {
+            categoryId = CategoryRanking.lastUsed(txs, type)?.takeIf { id -> ranked.any { it.id == id } }
+                ?: ranked.firstOrNull()?.id ?: 0L
+            if (editing != null && editing.transaction.type != type) categoryTouched = false
+        }
+    }
+    // Predict the category from the note until the user picks one themselves.
+    LaunchedEffect(note, type) {
+        if (!categoryTouched) {
+            CategoryRanking.predictFromNote(note, txs, type)?.let { predicted ->
+                if (ranked.any { it.id == predicted }) categoryId = predicted
+            }
+        }
     }
 
-    fun submit() {
-        if (amount.isBlank()) {
-            error = "Enter an amount"
+    val selected = ranked.firstOrNull { it.id == categoryId }
+    val strip = remember(ranked, categoryId) {
+        val top = ranked.take(7)
+        if (selected != null && top.none { it.id == selected.id }) listOf(selected) + top.take(6) else top
+    }
+    val evaluated = expression.evaluateMinor(currency.decimals)
+    val typeWord = if (type == TxType.EXPENSE) "expense" else "income"
+
+    fun reject(message: String) {
+        error = message
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            shake.snapTo(0f)
+            shake.animateTo(0f, spring(dampingRatio = 0.25f, stiffness = Spring.StiffnessHigh), initialVelocity = 900f)
+        }
+    }
+
+    fun save(another: Boolean) {
+        if (expression.hasOperator) {
+            evaluated?.let { raw = AmountExpression.fromMinor(it, currency.decimals).raw } ?: reject("That calculation doesn't work")
             return
         }
-        val minor = Money.parse(amount, currency.decimals)
-        if (minor == null || minor <= 0) {
-            error = "Enter a valid amount"
-            return
-        }
+        val minor = evaluated
+        if (minor == null || minor <= 0) return reject("Enter an amount")
+        val cat = selected ?: return reject("Pick a category")
         error = null
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (editing != null) {
             vm.updateTransaction(
                 editing.transaction.copy(
                     type = type,
                     amountMinor = minor,
-                    categoryId = if (validSelectedId != 0L) validSelectedId else editing.transaction.categoryId,
+                    categoryId = cat.id,
                     dateEpochDay = date.toEpochDay(),
-                    note = note,
+                    note = note.trim(),
                 ),
             )
         } else {
-            vm.addTransaction(
-                type = type,
-                amountMinor = minor,
-                dateEpochDay = date.toEpochDay(),
-                note = note,
-                categoryId = validSelectedId.takeIf { it != 0L },
-            )
+            vm.addTransaction(type, minor, date.toEpochDay(), note.trim(), cat.id)
         }
-        onSaved()
-        onDismiss()
+        if (another && editing == null) {
+            raw = ""
+            note = ""
+            onSavedAnother?.invoke()
+        } else {
+            onSaved()
+            onDismiss()
+        }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
+    LedgerSheet(onDismiss = onDismiss) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 12.dp),
         ) {
-            Text(
-                text = if (editing != null) "Edit transaction" else "New transaction",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            TypeSegmented(selected = type, onChange = { type = it }, darkTheme = darkTheme)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(accent.copy(alpha = if (darkTheme) 0.14f else 0.08f))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
-                AmountInput(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    decimals = currency.decimals,
-                    symbol = currency.symbol + " ",
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp),
-                    color = accent,
-                    modifier = Modifier.fillMaxWidth(),
-                    onSubmit = { submit() },
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SegmentedControl(
+                    options = listOf("Expense", "Income"),
+                    selectedIndex = if (type == TxType.EXPENSE) 0 else 1,
+                    onSelect = { type = if (it == 0) TxType.EXPENSE else TxType.INCOME },
+                    modifier = Modifier.weight(1f),
                 )
-            }
-
-            Text(
-                text = if (type == TxType.INCOME) "Income category" else "Expense category",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CategoryGrid(
-                categories = categories,
-                selectedId = validSelectedId,
-                onSelect = { selectedCategoryId = it.id },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp),
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .then(Modifier.clickable { showDatePicker = true })
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.Event,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Add a note (optional)") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-            )
-
-            if (error != null) {
-                Text(
-                    error ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f).height(52.dp),
-                ) {
-                    Text("Cancel")
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(2f)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(accent)
-                        .clickable { submit() },
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (editing != null) {
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = if (editing != null) "Save changes" else "Add " + (if (type == TxType.INCOME) "income" else "expense"),
+                        "Delete",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
+                        color = c.expense,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { confirmDelete = true }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
+
+            // Amount
+            Spacer(Modifier.height(16.dp))
+            Text(
+                if (expression.hasOperator) expression.display(currency) else " ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.meta,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.fillMaxWidth().offset(x = shake.value.dp / 60), contentAlignment = Alignment.Center) {
+                MoneyText(
+                    amountMinor = evaluated ?: 0L,
+                    currency = currency,
+                    style = LedgerType.sheetAmount,
+                    color = if (raw.isEmpty()) c.meta else c.ink,
+                    mutedColor = c.meta,
+                    display = true,
+                )
+            }
+            AnimatedVisibility(error != null, enter = fadeIn(), exit = fadeOut()) {
+                Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = c.expense, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+
+            // Quick categories
+            Spacer(Modifier.height(14.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+            ) {
+                items(strip, key = { it.id }) { cat ->
+                    CategoryChoice(cat, selected = cat.id == categoryId, onClick = {
+                        categoryId = cat.id
+                        categoryTouched = true
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    })
+                }
+                item {
+                    Column(
+                        Modifier.clip(LedgerShapes.PickerTile).clickable { showAllCategories = true }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CategoryTile(ImageVector.vectorResource(R.drawable.ph_dots_three_regular), c.secondary, size = 48.dp, iconSize = 22.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text("All", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                    }
+                }
+            }
+
+            // Meta chips
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dateLabel(date), { showDatePicker = true })
+                MetaChip(
+                    ImageVector.vectorResource(R.drawable.ph_note_pencil_regular),
+                    note.ifBlank { "Add a note" },
+                    { editingNote = true },
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+
+            if (editingNote) {
+                NoteEditor(
+                    note = note,
+                    suggestions = CategoryRanking.noteSuggestions(note, txs, type),
+                    onChange = { note = it.take(120) },
+                    onDone = { editingNote = false },
+                )
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Keypad(
+                    expression = expression,
+                    decimals = currency.decimals,
+                    decimalSeparator = currency.decimalSeparator,
+                    onChange = { raw = it.raw; error = null },
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(
+                text = when {
+                    expression.hasOperator -> "= " + (evaluated?.let { MoneyFormatter.format(it, currency) } ?: "…")
+                    editing != null -> "Save changes"
+                    else -> "Save $typeWord"
+                },
+                onClick = { save(another = false) },
+                onLongClick = if (editing == null) ({ save(another = true) }) else null,
+            )
+            if (editing == null) {
+                Text(
+                    "Hold to save and add another",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.meta,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+            }
         }
     }
 
     if (showDatePicker) {
-        DatePickerDialog(
-            initialDate = date,
-            onDateSelected = { date = it },
-            onDismiss = { showDatePicker = false },
+        DatePickerDialog(onDateSelected = { date = it }, onDismiss = { showDatePicker = false }, initialDate = date)
+    }
+    if (showAllCategories) {
+        AllCategoriesSheet(
+            categories = ranked,
+            selectedId = categoryId,
+            onSelect = { categoryId = it.id; categoryTouched = true; showAllCategories = false },
+            onDismiss = { showAllCategories = false },
+        )
+    }
+    if (confirmDelete && editing != null) {
+        ConfirmDialog(
+            title = "Delete this transaction?",
+            message = "You can undo this right after.",
+            confirmText = "Delete",
+            destructive = true,
+            onConfirm = {
+                confirmDelete = false
+                vm.deleteTransaction(editing.transaction.id)
+                onDeleted?.invoke(editing)
+                onDismiss()
+            },
+            onDismiss = { confirmDelete = false },
         )
     }
 }
+
+@Composable
+private fun NoteEditor(note: String, suggestions: List<String>, onChange: (String) -> Unit, onDone: () -> Unit) {
+    val c = LedgerTheme.colors
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(LedgerShapes.Input)
+                .background(c.fill)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (note.isEmpty()) Text("What was it for?", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+            BasicTextField(
+                value = note,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
+                cursorBrush = SolidColor(c.ink),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+        if (suggestions.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(suggestions) { s ->
+                    Text(
+                        s,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.ink,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.fill)
+                            .clickable { onChange(s); onDone() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            "Done",
+            style = MaterialTheme.typography.labelLarge,
+            color = c.ink,
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(top = 6.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onDone)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun AllCategoriesSheet(
+    categories: List<CategoryEntity>,
+    selectedId: Long,
+    onSelect: (CategoryEntity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LedgerTheme.colors
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = categories.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    LedgerSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
+            Text("Category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Spacer(Modifier.height(12.dp))
+            SearchField(query, { query = it }, "Search categories")
+            Spacer(Modifier.height(12.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.height(420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(shown, key = { it.id }) { cat ->
+                    CategoryChoice(cat, selected = cat.id == selectedId, onClick = { onSelect(cat) })
+                }
+            }
+        }
+    }
+}
+
+private fun dateLabel(date: LocalDate): String {
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "EEE d MMM" else "d MMM yyyy"))
+    }
+}
+

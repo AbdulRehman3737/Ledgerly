@@ -30,6 +30,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ledgerly.app.R
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.ledgerly.app.ui.components.LocalNavAnimatedScope
+import com.ledgerly.app.ui.components.LocalSharedScope
+import com.ledgerly.app.ui.screens.detail.TransactionDetailScreen
 import com.ledgerly.app.data.db.TransactionWithCategory
 import com.ledgerly.app.ui.components.FloatingTabBar
 import com.ledgerly.app.ui.components.TabItem
@@ -45,7 +53,7 @@ import kotlinx.coroutines.launch
 
 private val TABS = listOf(
     TabItem("home", "Home", R.drawable.ph_house_regular, R.drawable.ph_house_fill),
-    TabItem("history", "Activity", R.drawable.ph_receipt_regular, R.drawable.ph_receipt_fill),
+    TabItem("history?cat={cat}", "Activity", R.drawable.ph_receipt_regular, R.drawable.ph_receipt_fill),
     TabItem("budgets", "Budgets", R.drawable.ph_piggy_bank_regular, R.drawable.ph_piggy_bank_fill),
     TabItem("stats", "Insights", R.drawable.ph_chart_donut_regular, R.drawable.ph_chart_donut_fill),
 )
@@ -62,6 +70,7 @@ fun LedgerlyAppRoot(vm: LedgerViewModel, darkTheme: Boolean) {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
     val navController = rememberNavController()
@@ -100,12 +109,12 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (currentRoute != "settings") {
+            if (currentRoute != "settings" && currentRoute?.startsWith("tx/") != true) {
                 FloatingTabBar(
                     tabs = TABS,
                     currentRoute = currentRoute,
                     onSelect = { tab ->
-                        navController.navigate(tab.route) {
+                        navController.navigate(tab.route.substringBefore("?")) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                             launchSingleTop = true
                             restoreState = true
@@ -117,37 +126,64 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = "home",
-            modifier = Modifier.padding(padding),
-        ) {
-            composable("home") {
-                DashboardScreen(
-                    vm = vm,
-                    darkTheme = darkTheme,
-                    onAdd = { openEditor(null) },
-                    onEdit = { openEditor(it) },
-                    onNavigate = { route -> navController.navigate(route) },
-                )
-            }
-            composable("history") {
-                HistoryScreen(
-                    vm = vm,
-                    darkTheme = darkTheme,
-                    onAdd = { openEditor(null) },
-                    onEdit = { openEditor(it) },
-                    snack = { message, label, action -> snack(message, label, action) },
-                )
-            }
-            composable("stats") {
-                StatsScreen(vm = vm, darkTheme = darkTheme)
-            }
-            composable("budgets") {
-                BudgetsScreen(vm = vm, darkTheme = darkTheme)
-            }
-            composable("settings") {
-                SettingsScreen(vm = vm, darkTheme = darkTheme, onBack = { navController.popBackStack() })
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedScope provides this) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "home",
+                    modifier = Modifier.padding(padding),
+                ) {
+                    composable("home") {
+                        CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                            DashboardScreen(
+                                vm = vm,
+                                darkTheme = darkTheme,
+                                onAdd = { openEditor(null) },
+                                onEdit = { navController.navigate("tx/${it.transaction.id}") },
+                                onNavigate = { route -> navController.navigate(route) },
+                            )
+                        }
+                    }
+                    composable(
+                        "history?cat={cat}",
+                        arguments = listOf(navArgument("cat") { type = NavType.LongType; defaultValue = -1L }),
+                    ) { entry ->
+                        CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                            HistoryScreen(
+                                vm = vm,
+                                darkTheme = darkTheme,
+                                onAdd = { openEditor(null) },
+                                onEdit = { openEditor(it) },
+                                onOpen = { navController.navigate("tx/${it.transaction.id}") },
+                                snack = { message, label, action -> snack(message, label, action) },
+                                initialCategoryId = entry.arguments?.getLong("cat")?.takeIf { it > 0 },
+                            )
+                        }
+                    }
+                    composable("stats") {
+                        StatsScreen(vm = vm, darkTheme = darkTheme, onOpenCategory = { navController.navigate("history?cat=$it") })
+                    }
+                    composable("budgets") {
+                        BudgetsScreen(vm = vm, darkTheme = darkTheme)
+                    }
+                    composable("settings") {
+                        SettingsScreen(vm = vm, darkTheme = darkTheme, onBack = { navController.popBackStack() })
+                    }
+                    composable(
+                        "tx/{id}",
+                        arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                    ) { entry ->
+                        CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                            TransactionDetailScreen(
+                                vm = vm,
+                                txId = entry.arguments?.getLong("id") ?: 0L,
+                                onBack = { navController.popBackStack() },
+                                onEdit = { openEditor(it) },
+                                snack = { message, label, action -> snack(message, label, action) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -159,6 +195,8 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
             editing = sheetEditTx,
             onDismiss = { showAddSheet = false },
             onSaved = { notifySaved() },
+            onDeleted = { deleted -> snack("Transaction deleted", "Undo") { vm.restoreTransaction(deleted.transaction) } },
+            onSavedAnother = { snack("Saved. Add the next one.") },
         )
     }
 }
