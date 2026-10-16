@@ -12,8 +12,8 @@ import java.util.Locale
  */
 object Money {
 
-    /** Store scale: one major unit == 100 minor units. */
-    const val SCALE: Long = 100L
+    /** Store scale: one major unit == 1000 minor units (since schema v3), so 3-decimal currencies are exact. */
+    const val SCALE: Long = 1000L
 
     fun toMinor(amount: Double): Long = (amount * SCALE).toLong()
 
@@ -54,7 +54,7 @@ object Money {
             .multiply(BigDecimal(SCALE))
             .setScale(0, RoundingMode.HALF_UP)
             .longValueExact()
-        if (minor > 999_999_999_999_99L) return null
+        if (minor > 999_999_999_999_999L) return null
         return minor
     }
 

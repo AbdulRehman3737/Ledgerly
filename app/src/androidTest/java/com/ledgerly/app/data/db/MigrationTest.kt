@@ -45,4 +45,25 @@ class MigrationTest {
         cursor.close()
         db.close()
     }
+
+    @Test
+    fun migrate2To3KeepsCountsScalesSumsAndAssignsAccounts() {
+        helper.createDatabase(dbName + "3", 2).apply {
+            execSQL("INSERT INTO profiles (id, name, icon, colorArgb, currencyCode, createdAt) VALUES (1, 'Ledger', 'wallet', 0, 'PKR', 0)")
+            execSQL("INSERT INTO categories (id, profileId, name, type, icon, colorArgb, isSystem, archived) VALUES (1, 1, 'Food', 'EXPENSE', 'food', 0, 1, 0)")
+            execSQL("INSERT INTO transactions (profileId, categoryId, type, amountMinor, dateEpochDay, note, createdAt) VALUES (1, 1, 'EXPENSE', 122500, 20740, 'a', 0)")
+            execSQL("INSERT INTO transactions (profileId, categoryId, type, amountMinor, dateEpochDay, note, createdAt) VALUES (1, 1, 'EXPENSE', 600000, 20741, 'b', 0)")
+            execSQL("INSERT INTO budgets (profileId, categoryId, amountMinor, period, createdAt) VALUES (1, NULL, 2000000, 'MONTHLY', 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(dbName + "3", 3, true, MIGRATION_2_3)
+        db.query("SELECT COUNT(*), SUM(amountMinor), SUM(accountId = (SELECT id FROM accounts LIMIT 1)) FROM transactions").use { c ->
+            c.moveToFirst()
+            assertEquals(2, c.getInt(0))
+            assertEquals(7_225_000L, c.getLong(1))
+            assertEquals(2, c.getInt(2))
+        }
+        db.query("SELECT amountMinor FROM budgets").use { c -> c.moveToFirst(); assertEquals(20_000_000L, c.getLong(0)) }
+        db.query("SELECT COUNT(*) FROM accounts").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
 }

@@ -120,6 +120,20 @@ fun AddTransactionSheet(
     var date by rememberSaveable(editId) {
         mutableStateOf(LocalDate.ofEpochDay(editing?.transaction?.dateEpochDay ?: LocalDate.now().toEpochDay()))
     }
+    val accounts = vm.accounts.collectAsStateWithLifecycle().value.filter { !it.archived }
+    val multiAccount = accounts.size > 1
+    var transferMode by rememberSaveable(editId) { mutableStateOf(false) }
+    var accountId by rememberSaveable(editId) { mutableStateOf(editing?.transaction?.accountId ?: 0L) }
+    var toAccountId by rememberSaveable(editId) { mutableStateOf(0L) }
+    if (accounts.isNotEmpty() && accounts.none { it.id == accountId }) {
+        // Default: the account used most recently for this type.
+        accountId = txs.filter { it.transaction.type == type }.maxByOrNull { it.transaction.dateEpochDay }?.transaction?.accountId
+            ?.takeIf { id -> accounts.any { it.id == id } } ?: accounts.first().id
+    }
+    if (multiAccount && (toAccountId == accountId || accounts.none { it.id == toAccountId })) {
+        toAccountId = accounts.first { it.id != accountId }.id
+    }
+    var showAccountPicker by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAllCategories by remember { mutableStateOf(false) }
@@ -153,7 +167,7 @@ fun AddTransactionSheet(
         if (selected != null && top.none { it.id == selected.id }) listOf(selected) + top.take(6) else top
     }
     val evaluated = expression.evaluateMinor(currency.decimals)
-    val typeWord = if (type == TxType.EXPENSE) "expense" else "income"
+    val typeWord = if (transferMode) "transfer" else if (type == TxType.EXPENSE) "expense" else "income"
 
     fun reject(message: String) {
         error = message
@@ -171,6 +185,13 @@ fun AddTransactionSheet(
         }
         val minor = evaluated
         if (minor == null || minor <= 0) return reject("Enter an amount")
+        if (transferMode) {
+            if (accountId == toAccountId) return reject("Pick two different accounts")
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            vm.addTransfer(accountId, toAccountId, minor, date.toEpochDay(), note.trim())
+            if (another) { raw = ""; note = ""; onSavedAnother?.invoke() } else { onSaved(); onDismiss() }
+            return
+        }
         val cat = selected ?: return reject("Pick a category")
         error = null
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -182,10 +203,11 @@ fun AddTransactionSheet(
                     categoryId = cat.id,
                     dateEpochDay = date.toEpochDay(),
                     note = note.trim(),
+                    accountId = accountId.takeIf { it != 0L } ?: editing.transaction.accountId,
                 ),
             )
         } else {
-            vm.addTransaction(type, minor, date.toEpochDay(), note.trim(), cat.id)
+            vm.addTransaction(type, minor, date.toEpochDay(), note.trim(), cat.id, accountId.takeIf { it != 0L })
         }
         if (another && editing == null) {
             raw = ""
@@ -208,9 +230,12 @@ fun AddTransactionSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SegmentedControl(
-                    options = listOf("Expense", "Income"),
-                    selectedIndex = if (type == TxType.EXPENSE) 0 else 1,
-                    onSelect = { type = if (it == 0) TxType.EXPENSE else TxType.INCOME },
+                    options = if (multiAccount && editing == null) listOf("Expense", "Income", "Transfer") else listOf("Expense", "Income"),
+                    selectedIndex = if (transferMode) 2 else if (type == TxType.EXPENSE) 0 else 1,
+                    onSelect = {
+                        transferMode = it == 2
+                        if (it < 2) type = if (it == 0) TxType.EXPENSE else TxType.INCOME
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 if (editing != null) {
@@ -250,9 +275,12 @@ fun AddTransactionSheet(
                 Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = c.expense, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
 
-            // Quick categories
+            // Quick categories (or the two accounts of a transfer)
             Spacer(Modifier.height(14.dp))
-            LazyRow(
+            if (transferMode) {
+                com.ledgerly.app.ui.screens.accounts.AccountPicker("From", accounts, accountId) { accountId = it }
+                com.ledgerly.app.ui.screens.accounts.AccountPicker("To", accounts, toAccountId) { toAccountId = it }
+            } else LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(horizontal = 2.dp),
             ) {
@@ -278,6 +306,9 @@ fun AddTransactionSheet(
             // Meta chips
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (multiAccount && !transferMode) {
+                    MetaChip(ImageVector.vectorResource(R.drawable.ph_wallet_regular), accounts.firstOrNull { it.id == accountId }?.name ?: "Account", { showAccountPicker = true })
+                }
                 MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dateLabel(date), { showDatePicker = true })
                 MetaChip(
                     ImageVector.vectorResource(R.drawable.ph_note_pencil_regular),
@@ -326,6 +357,25 @@ fun AddTransactionSheet(
         }
     }
 
+    if (showAccountPicker) {
+        LedgerSheet(onDismiss = { showAccountPicker = false }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
+                Text("Account", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Spacer(Modifier.height(10.dp))
+                accounts.forEach { a ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(LedgerShapes.Small).clickable { accountId = a.id; showAccountPicker = false }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryTile(ImageVector.vectorResource(com.ledgerly.app.ui.screens.accounts.accountIcon(a.type)), com.ledgerly.app.ui.components.categoryColor(a.colorArgb))
+                        Spacer(Modifier.width(14.dp))
+                        Text(a.name, style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
+                        if (a.id == accountId) androidx.compose.material3.Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), "Selected", tint = c.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
     if (showDatePicker) {
         DatePickerDialog(onDateSelected = { date = it }, onDismiss = { showDatePicker = false }, initialDate = date)
     }

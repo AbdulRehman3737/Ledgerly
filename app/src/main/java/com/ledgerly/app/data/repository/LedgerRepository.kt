@@ -1,7 +1,16 @@
 package com.ledgerly.app.data.repository
 
 import androidx.room.withTransaction
+import com.ledgerly.app.data.db.AccountEntity
+import com.ledgerly.app.data.db.AccountType
 import com.ledgerly.app.data.db.AppSettingEntity
+import com.ledgerly.app.data.db.DEFAULT_ACCOUNT_COLOR
+import com.ledgerly.app.data.db.Frequency
+import com.ledgerly.app.data.db.RecurringRuleEntity
+import com.ledgerly.app.data.db.TransferEntity
+import com.ledgerly.app.data.db.TransferKind
+import com.ledgerly.app.domain.stats.Balances
+import com.ledgerly.app.domain.time.Recurrence
 import com.ledgerly.app.data.db.BudgetEntity
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.data.db.LedgerDatabase
@@ -47,6 +56,10 @@ class LedgerRepository(private val db: LedgerDatabase) {
         const val KEY_THEME = "theme_mode"
         const val KEY_USED = "used_before"
         const val KEY_FORMAT = "money_format"
+        const val KEY_APP_LOCK = "app_lock"
+        const val KEY_SECURE_SCREEN = "secure_screen"
+        const val KEY_BACKUP_URI = "backup_folder_uri"
+        const val KEY_LAST_BACKUP = "last_backup_at"
 
         fun encodeFormat(p: FormatPrefs): String =
             listOf(p.symbolDisplay.name, p.symbolPosition.name, p.numberStyle.name, p.decimals.name, p.customSymbol)
@@ -69,6 +82,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
     private val transactionDao = db.transactionDao()
     private val budgetDao = db.budgetDao()
     private val settingsDao = db.settingsDao()
+    private val accountDao = db.accountDao()
+    private val transferDao = db.transferDao()
+    private val recurringDao = db.recurringDao()
 
     // ---- Observables ----
 
@@ -95,6 +111,12 @@ class LedgerRepository(private val db: LedgerDatabase) {
     fun categoriesAll(profileId: Long): Flow<List<CategoryEntity>> =
         categoryDao.observeAll(profileId)
 
+    fun accountsFor(profileId: Long): Flow<List<AccountEntity>> = accountDao.observeAll(profileId)
+
+    fun transfersFor(profileId: Long): Flow<List<TransferEntity>> = transferDao.observeAll(profileId)
+
+    fun recurringFor(profileId: Long): Flow<List<RecurringRuleEntity>> = recurringDao.observeAll(profileId)
+
     fun budgetsFor(profileId: Long): Flow<List<BudgetEntity>> =
         budgetDao.observeAll(profileId)
 
@@ -117,6 +139,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
             if (currencyCode.isNotBlank() && !currencyCode.equals(existing.currencyCode, ignoreCase = true)) {
                 profileDao.update(existing.copy(currencyCode = Currencies.fromCode(currencyCode).code))
             }
+            defaultAccountId(existing.id)
             settingsDao.put(AppSettingEntity(KEY_USED, "1"))
             return
         }
@@ -131,8 +154,15 @@ class LedgerRepository(private val db: LedgerDatabase) {
             )
         )
         if (id == LEDGER_PROFILE_ID) seedCategories(LEDGER_PROFILE_ID)
+        defaultAccountId(LEDGER_PROFILE_ID)
         settingsDao.put(AppSettingEntity(KEY_USED, "1"))
     }
+
+    fun setting(key: String): Flow<String?> = settingsDao.observe(key).map { it?.value }
+
+    suspend fun settingNow(key: String): String? = settingsDao.get(key)?.value
+
+    suspend fun putSetting(key: String, value: String) = settingsDao.put(AppSettingEntity(key, value))
 
     suspend fun setFormatPrefs(prefs: FormatPrefs) {
         settingsDao.put(AppSettingEntity(KEY_FORMAT, encodeFormat(prefs)))
@@ -169,6 +199,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         dateEpochDay: Long,
         note: String,
         categoryId: Long?,
+        accountId: Long? = null,
     ): Long {
         val category = resolveCategory(profileId, type, categoryId)
         return transactionDao.insert(
@@ -180,8 +211,164 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 dateEpochDay = dateEpochDay,
                 note = note.trim(),
                 createdAt = System.currentTimeMillis(),
+                accountId = validAccountId(profileId, accountId),
             )
         )
+    }
+
+    // ---- Accounts ----
+
+    /** The first active account, creating "Main account" when the ledger has none. */
+    suspend fun defaultAccountId(profileId: Long): Long {
+        accountDao.getAll(profileId).firstOrNull { !it.archived }?.let { return it.id }
+        val currency = profileDao.getById(profileId)?.currencyCode ?: "USD"
+        return accountDao.insert(
+            AccountEntity(
+                profileId = profileId, name = "Main account", type = AccountType.CASH, colorArgb = DEFAULT_ACCOUNT_COLOR,
+                openingBalanceMinor = 0, currencyCode = currency, createdAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private suspend fun validAccountId(profileId: Long, accountId: Long?): Long {
+        if (accountId != null) accountDao.getById(accountId)?.takeIf { it.profileId == profileId }?.let { return it.id }
+        return defaultAccountId(profileId)
+    }
+
+    suspend fun upsertAccount(profileId: Long, id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long): Long {
+        val clean = name.trim().ifEmpty { "Account" }
+        val existing = id?.let { accountDao.getById(it) }
+        return if (existing != null) {
+            accountDao.update(existing.copy(name = clean, type = type, colorArgb = colorArgb or 0xFF000000L, openingBalanceMinor = openingBalanceMinor))
+            existing.id
+        } else {
+            val currency = profileDao.getById(profileId)?.currencyCode ?: "USD"
+            val order = accountDao.getAll(profileId).size
+            accountDao.insert(
+                AccountEntity(
+                    profileId = profileId, name = clean, type = type, colorArgb = colorArgb or 0xFF000000L,
+                    openingBalanceMinor = openingBalanceMinor, currencyCode = currency, sortOrder = order,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    /** Hides an account; the last active account can't be hidden. Returns false when refused. */
+    suspend fun setAccountArchived(id: Long, archived: Boolean): Boolean {
+        val acct = accountDao.getById(id) ?: return false
+        if (archived && accountDao.getAll(acct.profileId).count { !it.archived } <= 1) return false
+        accountDao.update(acct.copy(archived = archived))
+        return true
+    }
+
+    suspend fun balances(profileId: Long): Map<Long, Long> = Balances.perAccount(
+        accountDao.getAll(profileId),
+        transactionDao.observeAll(profileId).first().map { it.transaction },
+        transferDao.getAll(profileId),
+    )
+
+    private suspend fun accountByName(profileId: Long, name: String, cache: MutableMap<String, Long>): Long {
+        val key = name.trim().lowercase()
+        if (key.isEmpty()) return defaultAccountId(profileId)
+        cache[key]?.let { return it }
+        val found = accountDao.getAll(profileId).firstOrNull { it.name.trim().lowercase() == key }?.id
+            ?: upsertAccount(profileId, null, name.trim(), AccountType.OTHER, DEFAULT_ACCOUNT_COLOR, 0)
+        cache[key] = found
+        return found
+    }
+
+    // ---- Transfers and adjustments ----
+
+    suspend fun addTransfer(profileId: Long, fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String): Long {
+        require(amountMinor > 0 && fromId != toId) { "A transfer needs two different accounts and a positive amount" }
+        return transferDao.insert(
+            TransferEntity(
+                profileId = profileId, kind = TransferKind.TRANSFER, fromAccountId = fromId, toAccountId = toId,
+                amountMinor = amountMinor, dateEpochDay = dateEpochDay, note = note.trim(), createdAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun updateTransfer(t: TransferEntity) = transferDao.update(t)
+
+    suspend fun deleteTransfer(t: TransferEntity) = transferDao.delete(t)
+
+    suspend fun restoreTransfer(t: TransferEntity): Long = transferDao.insert(t.copy(id = 0))
+
+    /**
+     * "Actual balance is X": records a one-sided adjustment so the account matches reality.
+     * Adjustments never count as income or spending. Returns the signed difference.
+     */
+    suspend fun reconcile(profileId: Long, accountId: Long, actualMinor: Long, dateEpochDay: Long): Long {
+        val current = balances(profileId)[accountId] ?: 0L
+        val diff = Balances.adjustmentFor(current, actualMinor)
+        if (diff == 0L) return 0L
+        transferDao.insert(
+            TransferEntity(
+                profileId = profileId, kind = TransferKind.ADJUSTMENT,
+                fromAccountId = if (diff < 0) accountId else null,
+                toAccountId = if (diff > 0) accountId else null,
+                amountMinor = kotlin.math.abs(diff), dateEpochDay = dateEpochDay,
+                note = "Balance adjustment", createdAt = System.currentTimeMillis(),
+            ),
+        )
+        return diff
+    }
+
+    /**
+     * Turns an expense such as "cash withdraw" into a transfer between two accounts, keeping the
+     * same amount, date and note. Only ever runs on an explicit per-item confirmation.
+     */
+    suspend fun convertToTransfer(txId: Long, fromId: Long, toId: Long): Boolean {
+        val tx = transactionDao.getById(txId) ?: return false
+        if (fromId == toId) return false
+        db.withTransaction {
+            transferDao.insert(
+                TransferEntity(
+                    profileId = tx.profileId, kind = TransferKind.TRANSFER, fromAccountId = fromId, toAccountId = toId,
+                    amountMinor = tx.amountMinor, dateEpochDay = tx.dateEpochDay, note = tx.note, createdAt = tx.createdAt,
+                ),
+            )
+            transactionDao.delete(tx)
+        }
+        return true
+    }
+
+    // ---- Recurring ----
+
+    suspend fun upsertRecurring(rule: RecurringRuleEntity): Long =
+        if (rule.id == 0L) recurringDao.insert(rule) else { recurringDao.update(rule); rule.id }
+
+    suspend fun deleteRecurring(rule: RecurringRuleEntity) = recurringDao.delete(rule)
+
+    /**
+     * Posts every occurrence that is due up to [todayEpochDay] and advances each rule. Safe to run
+     * repeatedly (app start and the daily worker): an occurrence is posted once because the rule's
+     * next due date moves past it in the same transaction.
+     */
+    suspend fun postDueRecurring(todayEpochDay: Long = java.time.LocalDate.now().toEpochDay()): Int {
+        var posted = 0
+        db.withTransaction {
+            for (rule in recurringDao.due(todayEpochDay)) {
+                var next = rule.nextDueEpochDay
+                var guard = 0
+                while (next <= todayEpochDay && (rule.endEpochDay == null || next <= rule.endEpochDay) && guard < 400) {
+                    transactionDao.insert(
+                        TransactionEntity(
+                            profileId = rule.profileId, categoryId = rule.categoryId, type = rule.type, amountMinor = rule.amountMinor,
+                            dateEpochDay = next, note = rule.note, createdAt = System.currentTimeMillis(), accountId = rule.accountId,
+                        ),
+                    )
+                    posted++
+                    guard++
+                    next = Recurrence.next(rule.startEpochDay, next, rule.frequency)
+                }
+                val ended = rule.endEpochDay != null && next > rule.endEpochDay
+                recurringDao.update(rule.copy(nextDueEpochDay = next, active = rule.active && !ended))
+            }
+        }
+        return posted
     }
 
     suspend fun updateTransaction(tx: TransactionEntity) {
@@ -343,6 +530,8 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 categories = categoryDao.observeAll(id).first(),
                 transactions = transactionDao.observeAll(id).first().map { it.transaction },
                 budgets = budgetDao.observeAll(id).first(),
+                accounts = accountDao.getAll(id),
+                transfers = transferDao.getAll(id),
             )
         )
         return BackupCodec.encode(bundle)
@@ -359,6 +548,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         val profile = profileDao.getById(profileId) ?: return ByteArray(0)
         val categories = categoryDao.observeAll(profileId).first().associateBy { it.id }
         val transactions = transactionDao.observeAll(profileId).first()
+        val accountNames = accountDao.getAll(profileId).associate { it.id to it.name }
         val rows = transactions.map { twc ->
             XlsxRow(
                 category = twc.category?.name ?: "Other",
@@ -367,6 +557,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
                 currencyCode = profile.currencyCode,
                 type = twc.transaction.type,
                 dateEpochDay = twc.transaction.dateEpochDay,
+                account = accountNames[twc.transaction.accountId].orEmpty(),
             )
         }
         return XlsxCodec.encode(rows)
@@ -382,6 +573,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         var addedCategories = 0
         var addedTransactions = 0
 
+        val accountCache = mutableMapOf<String, Long>()
         if (parsed.rows.isNotEmpty()) {
             val existing = categoryDao.getActive(profileId)
             val idByKey = mutableMapOf<String, Long>()
@@ -418,6 +610,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
                         dateEpochDay = r.dateEpochDay,
                         note = r.note,
                         createdAt = System.currentTimeMillis(),
+                        accountId = accountByName(profileId, r.accountName, accountCache),
                     )
                 )
                 addedTransactions++
@@ -472,6 +665,19 @@ class LedgerRepository(private val db: LedgerDatabase) {
             }
         }
 
+        val accountCache = mutableMapOf<String, Long>()
+        for (a in profile.accounts) {
+            val key = a.name.trim().lowercase()
+            val existing = accountDao.getAll(ledgerId).firstOrNull { it.name.trim().lowercase() == key }
+            accountCache[key] = existing?.id ?: accountDao.insert(
+                AccountEntity(
+                    profileId = ledgerId, name = a.name.trim(), type = a.type, colorArgb = a.colorArgb or 0xFF000000L,
+                    openingBalanceMinor = a.openingBalanceMinor, currencyCode = a.currencyCode, archived = a.archived,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+
         for (t in profile.transactions) {
             val catId = idByKey[t.categoryKey]
                 ?: resolveImportCategory(ledgerId, t.type, idByKey)
@@ -485,9 +691,21 @@ class LedgerRepository(private val db: LedgerDatabase) {
                     dateEpochDay = t.dateEpochDay,
                     note = t.note,
                     createdAt = t.createdAt,
+                    accountId = accountByName(ledgerId, t.accountName, accountCache),
                 )
             )
             addedTransactions++
+        }
+
+        for (t in profile.transfers) {
+            transferDao.insert(
+                TransferEntity(
+                    profileId = ledgerId, kind = t.kind,
+                    fromAccountId = t.fromAccount?.let { accountByName(ledgerId, it, accountCache) },
+                    toAccountId = t.toAccount?.let { accountByName(ledgerId, it, accountCache) },
+                    amountMinor = t.amountMinor, dateEpochDay = t.dateEpochDay, note = t.note, createdAt = t.createdAt,
+                ),
+            )
         }
 
         for (b in profile.budgets) {
@@ -545,9 +763,12 @@ class LedgerRepository(private val db: LedgerDatabase) {
     suspend fun wipeAll() {
         db.withTransaction {
             val sql = db.openHelper.writableDatabase
+            sql.execSQL("DELETE FROM recurring_rules")
+            sql.execSQL("DELETE FROM transfers")
             sql.execSQL("DELETE FROM transactions")
             sql.execSQL("DELETE FROM budgets")
             sql.execSQL("DELETE FROM categories")
+            sql.execSQL("DELETE FROM accounts")
             sql.execSQL("DELETE FROM profiles")
         }
         settingsDao.put(AppSettingEntity(KEY_USED, ""))

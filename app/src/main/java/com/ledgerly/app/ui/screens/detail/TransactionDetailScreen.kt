@@ -128,6 +128,19 @@ fun TransactionDetailScreen(
                     vm.addTransaction(tx.transaction.type, tx.transaction.amountMinor, LocalDate.now().toEpochDay(), tx.transaction.note, tx.transaction.categoryId)
                     snack("Duplicated to today", null, null)
                 }, Modifier.weight(1f))
+                SecondaryButton("Repeat monthly", {
+                    val start = LocalDate.ofEpochDay(tx.transaction.dateEpochDay)
+                    val next = com.ledgerly.app.domain.time.Recurrence.next(start.toEpochDay(), start.toEpochDay(), com.ledgerly.app.data.db.Frequency.MONTHLY)
+                    vm.upsertRecurring(
+                        com.ledgerly.app.data.db.RecurringRuleEntity(
+                            profileId = 0, accountId = tx.transaction.accountId, categoryId = tx.transaction.categoryId,
+                            type = tx.transaction.type, amountMinor = tx.transaction.amountMinor, note = tx.transaction.note,
+                            frequency = com.ledgerly.app.data.db.Frequency.MONTHLY, startEpochDay = start.toEpochDay(),
+                            nextDueEpochDay = next, endEpochDay = null, createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    snack("Repeats every month from " + LocalDate.ofEpochDay(next).format(DateTimeFormatter.ofPattern("d MMM")), null, null)
+                }, Modifier.weight(1f))
             }
             Text(
                 "Delete transaction",

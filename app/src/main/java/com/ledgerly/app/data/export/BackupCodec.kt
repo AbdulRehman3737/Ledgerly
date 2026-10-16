@@ -21,6 +21,8 @@ data class ExportProfile(
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
     val budgets: List<BudgetEntity>,
+    val accounts: List<com.ledgerly.app.data.db.AccountEntity> = emptyList(),
+    val transfers: List<com.ledgerly.app.data.db.TransferEntity> = emptyList(),
 )
 
 class BackupException(message: String) : Exception(message)
@@ -30,6 +32,26 @@ data class ParsedCategory(val name: String, val type: TxType, val icon: String, 
 data class ParsedTransaction(
     val categoryKey: String,
     val type: TxType,
+    val amountMinor: Long,
+    val dateEpochDay: Long,
+    val note: String,
+    val createdAt: Long,
+    val accountName: String = "",
+)
+
+data class ParsedAccount(
+    val name: String,
+    val type: com.ledgerly.app.data.db.AccountType,
+    val colorArgb: Long,
+    val openingBalanceMinor: Long,
+    val currencyCode: String,
+    val archived: Boolean,
+)
+
+data class ParsedTransfer(
+    val kind: com.ledgerly.app.data.db.TransferKind,
+    val fromAccount: String?,
+    val toAccount: String?,
     val amountMinor: Long,
     val dateEpochDay: Long,
     val note: String,
@@ -47,6 +69,8 @@ data class ParsedProfile(
     val categories: List<ParsedCategory>,
     val transactions: List<ParsedTransaction>,
     val budgets: List<ParsedBudget>,
+    val accounts: List<ParsedAccount> = emptyList(),
+    val transfers: List<ParsedTransfer> = emptyList(),
 )
 
 data class ParsedBackup(
@@ -56,7 +80,8 @@ data class ParsedBackup(
 
 object BackupCodec {
 
-    private const val FILE_VERSION = 1
+    /** v2 (schema v3): amounts at Money.SCALE = 1000; v1 files stored amounts at 1/100. */
+    const val FILE_VERSION = 2
 
     /** Reserved category key marking a budget that spans ALL monthly spending. */
     const val OVERALL_KEY = "OVERALL"
@@ -104,6 +129,34 @@ object BackupCodec {
             }
             profile.put("categories", categories)
 
+            val accountName = ep.accounts.associate { it.id to it.name }
+            val accounts = JSONArray()
+            for (a in ep.accounts.sortedBy { it.id }) {
+                val j = JSONObject()
+                j.put("name", a.name)
+                j.put("type", a.type.name)
+                j.put("color", a.colorArgb)
+                j.put("opening", a.openingBalanceMinor)
+                j.put("currency", a.currencyCode)
+                j.put("archived", a.archived)
+                accounts.put(j)
+            }
+            profile.put("accounts", accounts)
+
+            val transfers = JSONArray()
+            for (t in ep.transfers.sortedBy { it.id }) {
+                val j = JSONObject()
+                j.put("kind", t.kind.name)
+                t.fromAccountId?.let { j.put("from", accountName[it]) }
+                t.toAccountId?.let { j.put("to", accountName[it]) }
+                j.put("amount", t.amountMinor)
+                j.put("date", t.dateEpochDay)
+                j.put("note", t.note)
+                j.put("created_at", t.createdAt)
+                transfers.put(j)
+            }
+            profile.put("transfers", transfers)
+
             val txs = JSONArray()
             for (t in ep.transactions.sortedBy { it.id }) {
                 val j = JSONObject()
@@ -113,6 +166,7 @@ object BackupCodec {
                 j.put("date", t.dateEpochDay)
                 j.put("note", t.note)
                 j.put("created_at", t.createdAt)
+                accountName[t.accountId]?.let { j.put("account", it) }
                 txs.put(j)
             }
             profile.put("transactions", txs)
@@ -148,14 +202,14 @@ object BackupCodec {
         val parsedProfiles = mutableListOf<ParsedProfile>()
         for (i in 0 until profilesJson.length()) {
             val pj = profilesJson.optJSONObject(i) ?: continue
-            parsedProfiles += parseProfile(pj, warningList)
+            parsedProfiles += parseProfile(pj, warningList, if (root.optInt("file_version", 1) < 2) 10L else 1L)
         }
         val backup = ParsedBackup(parsedProfiles, warningList)
         if (backup.profiles.isEmpty()) warningList += "No profiles found in backup file."
         return backup
     }
 
-    private fun parseProfile(pj: JSONObject, warnings: MutableList<String>): ParsedProfile {
+    private fun parseProfile(pj: JSONObject, warnings: MutableList<String>, amountFactor: Long): ParsedProfile {
         val name = pj.optString("name", "").trim()
         if (name.isEmpty()) warnings += "Skipped a profile with an empty name."
         val currency = pj.optString("currency", "")
@@ -192,10 +246,11 @@ object BackupCodec {
             txs += ParsedTransaction(
                 categoryKey = normalizeKey(catKey),
                 type = type,
-                amountMinor = amount,
+                amountMinor = amount * amountFactor,
                 dateEpochDay = date,
                 note = tj.optString("note", ""),
                 createdAt = tj.optLong("created_at", System.currentTimeMillis()),
+                accountName = tj.optString("account", ""),
             )
         }
 
@@ -208,9 +263,40 @@ object BackupCodec {
             val periodName = bj.optString("period", BudgetPeriod.MONTHLY.name)
             val period = try { BudgetPeriod.valueOf(periodName) } catch (e: Exception) { BudgetPeriod.MONTHLY }
             if (catKey.isEmpty()) continue
-            budgets += ParsedBudget(if (catKey.equals(OVERALL_KEY, ignoreCase = true)) catKey else normalizeKey(catKey), amount, period)
+            budgets += ParsedBudget(if (catKey.equals(OVERALL_KEY, ignoreCase = true)) catKey else normalizeKey(catKey), amount * amountFactor, period)
         }
 
+        val accounts = mutableListOf<ParsedAccount>()
+        val accJson = pj.optJSONArray("accounts") ?: JSONArray()
+        for (i in 0 until accJson.length()) {
+            val aj = accJson.optJSONObject(i) ?: continue
+            val accName = aj.optString("name", "").trim()
+            if (accName.isEmpty()) continue
+            accounts += ParsedAccount(
+                name = accName,
+                type = runCatching { com.ledgerly.app.data.db.AccountType.valueOf(aj.optString("type", "OTHER")) }.getOrDefault(com.ledgerly.app.data.db.AccountType.OTHER),
+                colorArgb = aj.optLong("color", 0xFF2F6B55L),
+                openingBalanceMinor = aj.optLong("opening", 0) * amountFactor,
+                currencyCode = aj.optString("currency", currency.ifEmpty { "USD" }),
+                archived = aj.optBoolean("archived", false),
+            )
+        }
+        val transfers = mutableListOf<ParsedTransfer>()
+        val trJson = pj.optJSONArray("transfers") ?: JSONArray()
+        for (i in 0 until trJson.length()) {
+            val tj = trJson.optJSONObject(i) ?: continue
+            val kind = runCatching { com.ledgerly.app.data.db.TransferKind.valueOf(tj.optString("kind", "TRANSFER")) }.getOrNull() ?: continue
+            val amount = tj.optLong("amount", -1).takeIf { it > 0 } ?: continue
+            transfers += ParsedTransfer(
+                kind = kind,
+                fromAccount = tj.optString("from", "").ifBlank { null },
+                toAccount = tj.optString("to", "").ifBlank { null },
+                amountMinor = amount * amountFactor,
+                dateEpochDay = tj.optLong("date", 0),
+                note = tj.optString("note", ""),
+                createdAt = tj.optLong("created_at", System.currentTimeMillis()),
+            )
+        }
         return ParsedProfile(
             name = name.ifEmpty { "Imported" },
             icon = pj.optString("icon", IconCatalog.AV_WALLET.key).ifBlank { IconCatalog.AV_WALLET.key },
@@ -220,6 +306,8 @@ object BackupCodec {
             categories = cats,
             transactions = txs,
             budgets = budgets,
+            accounts = accounts,
+            transfers = transfers,
         )
     }
 

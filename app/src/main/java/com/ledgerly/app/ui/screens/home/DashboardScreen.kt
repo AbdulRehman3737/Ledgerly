@@ -108,6 +108,9 @@ fun DashboardScreen(
     val txs by vm.transactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val balances by vm.balances.collectAsStateWithLifecycle()
+    val netWorth by vm.netWorth.collectAsStateWithLifecycle()
     val currency = vm.currency()
 
     val now = YearMonth.now()
@@ -131,13 +134,22 @@ fun DashboardScreen(
 
         if (profile != null) {
             item {
-                Column { BalanceCard(
+                Column {
+                    BalanceCard(
                     selectedMonth = selectedMonth,
                     period = period,
                     txs = txs,
                     budgets = budgets,
                     currency = currency,
-                ) }
+                )
+                    AccountsStrip(
+                        accounts = accounts.filter { !it.archived },
+                        balances = balances,
+                        netWorth = netWorth,
+                        currency = currency,
+                        onOpen = { onNavigate("accounts") },
+                    )
+                }
             }
 
             item {
@@ -267,21 +279,6 @@ private fun BalanceCard(
         stats = stats,
     )
 
-    // Net worth: the true all-time balance, never clamped (a negative balance is real information).
-    val balance = Statistics.income(txs) - Statistics.expense(txs)
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Net worth", style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
-        MoneyText(
-            amountMinor = balance,
-            currency = currency,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (balance < 0) c.expense else c.ink,
-            mutedColor = c.secondary,
-        )
-    }
 }
 
 @Composable
@@ -399,6 +396,49 @@ private fun BudgetStatusCard(
             style = MaterialTheme.typography.bodySmall,
             color = c.meta,
         )
+    }
+}
+
+/**
+ * Net worth line plus a horizontal strip of account cards (spec C8 Home). Net worth is the sum
+ * of account balances: opening balances + income − expenses ± adjustments; transfers cancel out.
+ */
+@Composable
+private fun AccountsStrip(
+    accounts: List<com.ledgerly.app.data.db.AccountEntity>,
+    balances: Map<Long, Long>,
+    netWorth: Long,
+    currency: CurrencyInfo,
+    onOpen: () -> Unit,
+) {
+    val c = LedgerTheme.colors
+    Column(Modifier.padding(top = 16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open accounts", onClick = onOpen).padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Net worth", style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
+            MoneyText(netWorth, currency, MaterialTheme.typography.titleMedium, color = if (netWorth < 0) c.expense else c.ink, mutedColor = c.secondary)
+            Icon(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), null, tint = c.meta, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+        }
+        if (accounts.size > 1) {
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp, horizontal = 2.dp),
+            ) {
+                items(accounts.size) { i ->
+                    val a = accounts[i]
+                    Column(
+                        Modifier.width(148.dp).ledgerCard().clickable(onClick = onOpen).padding(14.dp),
+                    ) {
+                        CategoryTile(ImageVector.vectorResource(com.ledgerly.app.ui.screens.accounts.accountIcon(a.type)), categoryColor(a.colorArgb), size = 32.dp, iconSize = 17.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(a.name, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1)
+                        MoneyText(balances[a.id] ?: 0L, currency, com.ledgerly.app.ui.theme.LedgerType.rowAmount, color = c.ink, mutedColor = c.meta)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -132,3 +132,56 @@ interface SettingsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(setting: AppSettingEntity)
 }
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts WHERE profileId = :profileId ORDER BY archived ASC, sortOrder ASC, id ASC")
+    fun observeAll(profileId: Long): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE profileId = :profileId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAll(profileId: Long): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun getById(id: Long): AccountEntity?
+
+    @Insert
+    suspend fun insert(account: AccountEntity): Long
+
+    @Update
+    suspend fun update(account: AccountEntity)
+}
+
+@Dao
+interface TransferDao {
+    @Query("SELECT * FROM transfers WHERE profileId = :profileId ORDER BY dateEpochDay DESC, createdAt DESC")
+    fun observeAll(profileId: Long): Flow<List<TransferEntity>>
+
+    @Query("SELECT * FROM transfers WHERE profileId = :profileId")
+    suspend fun getAll(profileId: Long): List<TransferEntity>
+
+    @Insert
+    suspend fun insert(transfer: TransferEntity): Long
+
+    @Update
+    suspend fun update(transfer: TransferEntity)
+
+    @Delete
+    suspend fun delete(transfer: TransferEntity)
+}
+
+@Dao
+interface RecurringDao {
+    @Query("SELECT * FROM recurring_rules WHERE profileId = :profileId ORDER BY active DESC, nextDueEpochDay ASC")
+    fun observeAll(profileId: Long): Flow<List<RecurringRuleEntity>>
+
+    @Query("SELECT * FROM recurring_rules WHERE active = 1 AND nextDueEpochDay <= :today")
+    suspend fun due(today: Long): List<RecurringRuleEntity>
+
+    @Insert
+    suspend fun insert(rule: RecurringRuleEntity): Long
+
+    @Update
+    suspend fun update(rule: RecurringRuleEntity)
+
+    @Delete
+    suspend fun delete(rule: RecurringRuleEntity)
+}

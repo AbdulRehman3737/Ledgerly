@@ -109,7 +109,7 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (currentRoute != "settings" && currentRoute?.startsWith("tx/") != true) {
+            if (currentRoute !in setOf("settings", "accounts", "recurring") && currentRoute?.startsWith("tx/") != true) {
                 FloatingTabBar(
                     tabs = TABS,
                     currentRoute = currentRoute,
@@ -167,7 +167,13 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
                         BudgetsScreen(vm = vm, darkTheme = darkTheme)
                     }
                     composable("settings") {
-                        SettingsScreen(vm = vm, darkTheme = darkTheme, onBack = { navController.popBackStack() })
+                        SettingsScreen(vm = vm, darkTheme = darkTheme, onBack = { navController.popBackStack() }, onNavigate = { navController.navigate(it) })
+                    }
+                    composable("accounts") {
+                        com.ledgerly.app.ui.screens.accounts.AccountsScreen(vm = vm, onBack = { navController.popBackStack() }, snack = { m, l, a -> snack(m, l, a) })
+                    }
+                    composable("recurring") {
+                        com.ledgerly.app.ui.screens.recurring.RecurringScreen(vm = vm, onBack = { navController.popBackStack() })
                     }
                     composable(
                         "tx/{id}",

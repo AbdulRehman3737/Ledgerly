@@ -11,7 +11,7 @@ class XlsxCodecTest {
     private fun row(): XlsxRow = XlsxRow(
         category = "Car",
         note = "tuning",
-        amountMinor = 800_000,
+        amountMinor = 8_000_000,
         currencyCode = "USD",
         type = TxType.EXPENSE,
         dateEpochDay = 20697L, // 2026-09-01
@@ -23,20 +23,20 @@ class XlsxCodecTest {
     fun `encode then parse round trips`() {
         val rows = listOf(
             row(),
-            XlsxRow("Salary", "", 29_199_300, "USD", TxType.INCOME, 20682L), // 2026-08-17
+            XlsxRow("Salary", "", 291_993_000, "USD", TxType.INCOME, 20682L), // 2026-08-17
         )
         val parsed = mustParse(XlsxCodec.encode(rows)).rows
 
         assertEquals(2, parsed.size)
         val car = parsed.first { it.categoryName == "Car" }
         assertEquals("tuning", car.note)
-        assertEquals(800_000L, car.amountMinor)
+        assertEquals(8_000_000L, car.amountMinor)
         assertEquals("USD", car.currencyCode)
         assertEquals(TxType.EXPENSE, car.type)
         assertEquals(20697L, car.dateEpochDay)
 
         val salary = parsed.first { it.categoryName == "Salary" }
-        assertEquals(29_199_300L, salary.amountMinor)
+        assertEquals(291_993_000L, salary.amountMinor)
         assertEquals(TxType.INCOME, salary.type)
     }
 
@@ -55,8 +55,8 @@ class XlsxCodecTest {
     @Test
     fun `rows are sorted by date descending`() {
         val rows = listOf(
-            XlsxRow("Old", "", 100, "USD", TxType.EXPENSE, 20650L),
-            XlsxRow("New", "", 200, "USD", TxType.EXPENSE, 20670L),
+            XlsxRow("Old", "", 1000, "USD", TxType.EXPENSE, 20650L),
+            XlsxRow("New", "", 2000, "USD", TxType.EXPENSE, 20670L),
         )
         val parsed = mustParse(XlsxCodec.encode(rows)).rows
         assertEquals("New", parsed[0].categoryName)
@@ -104,7 +104,7 @@ class XlsxCodecTest {
         assertTrue("expected data rows from ${sample.name}", parsed.rows.isNotEmpty())
         assertEquals(29, parsed.rows.size)
         assertEquals("Car", parsed.rows.first().categoryName)
-        assertEquals(800_000L, parsed.rows.first().amountMinor)
+        assertEquals(8_000_000L, parsed.rows.first().amountMinor)
         assertTrue("expected an income row", parsed.rows.any { it.type == TxType.INCOME })
     }
 }

@@ -13,17 +13,17 @@ class AmountExpressionTest {
 
     @Test
     fun `adds and respects precedence`() {
-        assertEquals(125_000L, type("1000+250").evaluateMinor(0))
-        assertEquals(150_000L, type("1000+250×2").evaluateMinor(0))
-        assertEquals(25_000L, type("1000÷4").evaluateMinor(0))
-        assertEquals(75_000L, type("1000-250").evaluateMinor(0))
+        assertEquals(1_250_000L, type("1000+250").evaluateMinor(0))
+        assertEquals(1_500_000L, type("1000+250×2").evaluateMinor(0))
+        assertEquals(250_000L, type("1000÷4").evaluateMinor(0))
+        assertEquals(750_000L, type("1000-250").evaluateMinor(0))
     }
 
     @Test
     fun `decimals are limited by currency`() {
         assertEquals("12.34", type("12.345").raw)
         assertEquals("12", type("12.", decimals = 0).raw)
-        assertEquals(1_234L, type("12.34").evaluateMinor(2))
+        assertEquals(12_340L, type("12.34").evaluateMinor(2))
     }
 
     @Test
@@ -43,7 +43,7 @@ class AmountExpressionTest {
 
     @Test
     fun `trailing operator is ignored when evaluating`() {
-        assertEquals(500L, type("5+").evaluateMinor(2))
+        assertEquals(5_000L, type("5+").evaluateMinor(2))
     }
 
     @Test
@@ -55,8 +55,8 @@ class AmountExpressionTest {
 
     @Test
     fun `round trips existing amounts`() {
-        assertEquals("1225", AmountExpression.fromMinor(122_500, 0).raw)
-        assertEquals("3.25", AmountExpression.fromMinor(325, 2).raw)
-        assertEquals("15", AmountExpression.fromMinor(1_500, 2).raw)
+        assertEquals("1225", AmountExpression.fromMinor(1_225_000, 0).raw)
+        assertEquals("3.25", AmountExpression.fromMinor(3_250, 2).raw)
+        assertEquals("15", AmountExpression.fromMinor(15_000, 2).raw)
     }
 }

@@ -32,6 +32,7 @@ data class XlsxRow(
     val currencyCode: String,
     val type: TxType,
     val dateEpochDay: Long,
+    val account: String = "",
 )
 
 data class ParsedXlsxRow(
@@ -42,6 +43,7 @@ data class ParsedXlsxRow(
     val type: TxType,
     val dateEpochDay: Long,
     val rowNumber: Int,
+    val accountName: String = "",
 )
 
 data class ParsedXlsx(
@@ -139,7 +141,7 @@ object XlsxCodec {
                 Cell(amount),
                 Cell(row.currencyCode),
                 Cell(typeLabel),
-                Cell(""),
+                Cell(row.account),
                 Cell(date),
                 Cell(""),
             )
@@ -164,8 +166,8 @@ object XlsxCodec {
 
     /** Formats minor units as a grouped string matching the MoneyManager sample, e.g. 8,000 or 1,618.5 */
     private fun formatAmount(amountMinor: Long): String {
-        val major = BigDecimal(amountMinor).divide(BigDecimal(100L), 2, RoundingMode.HALF_UP)
-        return DecimalFormat("#,##0.##").format(major)
+        val major = BigDecimal(amountMinor).divide(BigDecimal(com.ledgerly.app.domain.money.Money.SCALE), 3, RoundingMode.HALF_UP)
+        return DecimalFormat("#,##0.###").format(major)
     }
 
     private fun columnLetter(index: Int): String {
@@ -303,6 +305,7 @@ object XlsxCodec {
                 type = type,
                 dateEpochDay = epochDay,
                 rowNumber = rowNumber,
+                accountName = cellOf(cells, HEADER_ACCOUNT).trim(),
             )
         }
         return ParsedXlsx(result, warnings)
@@ -344,9 +347,9 @@ object XlsxCodec {
         val value = runCatching { BigDecimal(cleaned) }.getOrNull() ?: return null
         if (value.signum() < 0) return null
         val minor = runCatching {
-            value.multiply(BigDecimal(100L)).setScale(0, RoundingMode.HALF_UP).longValueExact()
+            value.multiply(BigDecimal(com.ledgerly.app.domain.money.Money.SCALE)).setScale(0, RoundingMode.HALF_UP).longValueExact()
         }.getOrNull() ?: return null
-        if (minor > 99_999_999_999_999L) return null
+        if (minor > 999_999_999_999_999L) return null
         return minor
     }
 

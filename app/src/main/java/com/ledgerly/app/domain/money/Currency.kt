@@ -47,10 +47,10 @@ private data class Meta(val symbol: String, val decimals: Int? = null, val after
 object Currencies {
 
     /**
-     * Storage keeps two minor digits (amountMinor = major × 100), so display decimals are capped
-     * at 2 until the Phase 3 scale migration lands.
+     * Storage keeps three minor digits (amountMinor = major × 1000), so every ISO currency up to
+     * three decimals (KWD, BHD, OMR, JOD, TND, …) is exact.
      */
-    const val MAX_DECIMALS = 2
+    const val MAX_DECIMALS = 3
 
     private val META: Map<String, Meta> = mapOf(
         "PKR" to Meta("Rs", 0), "INR" to Meta("₹", spaced = false), "BDT" to Meta("৳", spaced = false),
@@ -114,7 +114,7 @@ object Currencies {
         val baseDecimals = (meta?.decimals ?: platformDigits).coerceIn(0, MAX_DECIMALS)
         val decimals = when (prefs.decimals) {
             DecimalsMode.AUTO -> baseDecimals
-            DecimalsMode.ALWAYS -> MAX_DECIMALS
+            DecimalsMode.ALWAYS -> maxOf(baseDecimals, 2)
             DecimalsMode.NEVER -> 0
         }
         val symbol = when (prefs.symbolDisplay) {

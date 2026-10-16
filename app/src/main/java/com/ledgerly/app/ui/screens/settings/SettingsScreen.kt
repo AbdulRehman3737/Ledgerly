@@ -88,8 +88,15 @@ fun SettingsScreen(
     vm: LedgerViewModel,
     darkTheme: Boolean,
     onBack: (() -> Unit)? = null,
+    onNavigate: (String) -> Unit = {},
 ) {
     val c = LedgerTheme.colors
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val recurring by vm.recurring.collectAsStateWithLifecycle()
+    val appLock by vm.appLock.collectAsStateWithLifecycle()
+    val secureScreen by vm.secureScreen.collectAsStateWithLifecycle()
+    val backupFolder by vm.backupFolder.collectAsStateWithLifecycle()
+    val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
@@ -145,6 +152,21 @@ fun SettingsScreen(
         }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        vm.setBackupFolder(uri.toString())
+        scope.launch {
+            val ok = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
+            toast(if (ok) "Backed up. Ledgerly will save a copy here every day." else "Couldn't write to that folder. Pick another one.")
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
@@ -163,7 +185,35 @@ fun SettingsScreen(
             ) { sheet = "appearance" }
         }
         Group("Money") {
+            SettingRow(R.drawable.ph_wallet_regular, "Accounts", "${accounts.count { !it.archived }} active · balances, transfers, adjustments") { onNavigate("accounts") }
+            LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_repeat_regular, "Recurring", if (recurring.isEmpty()) "Rent, bills, salary — logged automatically" else "${recurring.count { it.active }} active") { onNavigate("recurring") }
+            LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_tag_regular, "Categories", "${categoriesAll.count { !it.archived }} in use · ${categoriesAll.count { it.archived }} hidden") { sheet = "categories" }
+        }
+        Group("Security") {
+            ToggleRow(R.drawable.ph_lock_simple_regular, "App lock", "Fingerprint, face or screen lock to open Ledgerly", appLock) { vm.setAppLock(it) }
+            LedgerRule(startInset = 56.dp)
+            ToggleRow(R.drawable.ph_eye_slash_regular, "Hide in recent apps", "Blank the preview and block screenshots", secureScreen) { vm.setSecureScreen(it) }
+        }
+        Group("Automatic backup") {
+            SettingRow(
+                R.drawable.ph_cloud_duotone,
+                if (backupFolder == null) "Choose a backup folder" else "Daily backup is on",
+                lastBackupAt?.let { "Last saved " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) }
+                    ?: "Pick a folder (e.g. one synced to Drive) and we'll keep the last 7 days",
+            ) { folderLauncher.launch(null) }
+            if (backupFolder != null) {
+                LedgerRule(startInset = 56.dp)
+                SettingRow(R.drawable.ph_download_simple_regular, "Back up now", "Save a copy to your folder") {
+                    scope.launch {
+                        val ok = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
+                        toast(if (ok) "Backup saved" else "Couldn't write to the folder. Choose it again.")
+                    }
+                }
+                LedgerRule(startInset = 56.dp)
+                SettingRow(R.drawable.ph_x_regular, "Turn off daily backup", "Existing backup files stay where they are") { vm.setBackupFolder(null) }
+            }
         }
         Group("Data") {
             SettingRow(R.drawable.ph_file_xls_regular, "Import from Money Manager", "Bring in an .xlsx export") {
@@ -235,6 +285,30 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
         SectionHeader(title, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
         ListGroup(content = content)
+    }
+}
+
+@Composable
+private fun ToggleRow(@DrawableRes icon: Int, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LedgerTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ImageVector.vectorResource(icon), null, tint = c.secondary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.meta)
+        }
+        androidx.compose.material3.Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = c.onAction, checkedTrackColor = c.action,
+                uncheckedThumbColor = c.secondary, uncheckedTrackColor = c.fill, uncheckedBorderColor = c.outlineSoft,
+            ),
+        )
     }
 }
 

@@ -85,7 +85,11 @@ enum class SortMode(val label: String) {
     AMOUNT_ASC("Smallest first"),
 }
 
-private data class DayGroup(val dateEpochDay: Long, val items: List<TransactionWithCategory>)
+private data class DayGroup(
+    val dateEpochDay: Long,
+    val items: List<TransactionWithCategory>,
+    val transfers: List<com.ledgerly.app.data.db.TransferEntity> = emptyList(),
+)
 
 /**
  * Activity (spec C8): serif title with search, filter and calendar buttons; a period pill with
@@ -107,6 +111,11 @@ fun HistoryScreen(
     val haptics = LocalHapticFeedback.current
     val allTxs by vm.transactions.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()
+    val allTransfers by vm.transfers.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val accountNames = accounts.associate { it.id to it.name }
+    val multiAccount = accounts.count { !it.archived } > 1
+    var openTransfer by remember { mutableStateOf<com.ledgerly.app.data.db.TransferEntity?>(null) }
     val currency = vm.currency()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -126,6 +135,7 @@ fun HistoryScreen(
     val month = YearMonth.parse(monthKey)
     val firstMonth = remember(allTxs) { allTxs.minOfOrNull { it.transaction.dateEpochDay }?.let { YearMonth.from(LocalDate.ofEpochDay(it)) } }
     val type = when (typeIndex) { 1 -> TxType.EXPENSE; 2 -> TxType.INCOME; else -> null }
+    val transfersOnly = typeIndex == 3
 
     val inPeriod = remember(allTxs, monthKey, allTime) {
         if (allTime) allTxs else allTxs.filter { YearMonth.from(LocalDate.ofEpochDay(it.transaction.dateEpochDay)) == month }
@@ -152,9 +162,27 @@ fun HistoryScreen(
             }
     }
     val byDay = sortMode == SortMode.NEWEST || sortMode == SortMode.OLDEST
-    val groups = remember(filtered, byDay) {
-        if (!byDay) listOf(DayGroup(-1, filtered))
-        else filtered.groupBy { it.transaction.dateEpochDay }.map { (d, l) -> DayGroup(d, l) }
+    // Transfers and adjustments appear under "All" and "Transfers" (never as income or spending).
+    val shownTransfers = remember(allTransfers, monthKey, allTime, typeIndex, query, categoryIds, selectedDay, accountNames) {
+        if ((typeIndex != 0 && typeIndex != 3) || categoryIds.isNotEmpty()) emptyList()
+        else allTransfers.filter { t ->
+            (allTime || YearMonth.from(LocalDate.ofEpochDay(t.dateEpochDay)) == month) &&
+                (selectedDay == null || t.dateEpochDay == selectedDay) &&
+                (query.isBlank() || t.note.contains(query.trim(), ignoreCase = true) ||
+                    accountNames[t.fromAccountId]?.contains(query.trim(), ignoreCase = true) == true ||
+                    accountNames[t.toAccountId]?.contains(query.trim(), ignoreCase = true) == true)
+        }
+    }
+    val groups = remember(filtered, byDay, shownTransfers, transfersOnly) {
+        val txs = if (transfersOnly) emptyList() else filtered
+        if (!byDay) listOf(DayGroup(-1, txs, shownTransfers))
+        else {
+            val days = (txs.map { it.transaction.dateEpochDay } + shownTransfers.map { it.dateEpochDay }).distinct()
+                .let { if (sortMode == SortMode.OLDEST) it.sorted() else it.sortedDescending() }
+            val txByDay = txs.groupBy { it.transaction.dateEpochDay }
+            val trByDay = shownTransfers.groupBy { it.dateEpochDay }
+            days.map { d -> DayGroup(d, txByDay[d].orEmpty(), trByDay[d].orEmpty()) }
+        }
     }
     val moneyIn = inPeriod.filter { it.transaction.type == TxType.INCOME }.sumOf { it.transaction.amountMinor }
     val moneyOut = inPeriod.filter { it.transaction.type == TxType.EXPENSE }.sumOf { it.transaction.amountMinor }
@@ -231,7 +259,7 @@ fun HistoryScreen(
                         Text(MoneyFormatter.format(moneyOut, currency), style = MaterialTheme.typography.titleLarge, color = c.ink)
                     }
                 }
-                FilterTabs(listOf("All", "Expenses", "Income"), typeIndex, { typeIndex = it }, Modifier.padding(bottom = 6.dp))
+                FilterTabs(if (allTransfers.isNotEmpty()) listOf("All", "Expenses", "Income", "Transfers") else listOf("All", "Expenses", "Income"), typeIndex, { typeIndex = it }, Modifier.padding(bottom = 6.dp))
             }
 
             if (calendar && !allTime) {
@@ -246,7 +274,7 @@ fun HistoryScreen(
                 }
             }
 
-            if (groups.all { it.items.isEmpty() }) {
+            if (groups.all { it.items.isEmpty() && it.transfers.isEmpty() }) {
                 item(key = "empty") {
                     EmptyState(
                         icon = ImageVector.vectorResource(if (allTxs.isEmpty()) R.drawable.ph_receipt_regular else R.drawable.ph_magnifying_glass_regular),
@@ -261,7 +289,7 @@ fun HistoryScreen(
 
             var lastMonth: YearMonth? = null
             groups.forEach { group ->
-                if (group.items.isEmpty()) return@forEach
+                if (group.items.isEmpty() && group.transfers.isEmpty()) return@forEach
                 if (allTime && byDay) {
                     val gm = YearMonth.from(LocalDate.ofEpochDay(group.dateEpochDay))
                     if (gm != lastMonth) {
@@ -281,7 +309,7 @@ fun HistoryScreen(
                         }
                     }
                 }
-                item(key = "g_${group.dateEpochDay}_${group.items.first().transaction.id}") {
+                item(key = "g_${group.dateEpochDay}_${group.items.firstOrNull()?.transaction?.id}_${group.transfers.firstOrNull()?.id}") {
                     ListGroup(Modifier.padding(top = if (byDay) 0.dp else 12.dp)) {
                         group.items.forEachIndexed { index, tx ->
                             val selectMode = selection.isNotEmpty()
@@ -304,13 +332,40 @@ fun HistoryScreen(
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         selection = selection.toggle(tx.transaction.id)
                                     },
+                                    accountName = if (multiAccount) accountNames[tx.transaction.accountId] else null,
                                 )
                             }
+                        }
+                        group.transfers.forEachIndexed { index, t ->
+                            com.ledgerly.app.ui.components.TransferRow(
+                                transfer = t,
+                                fromName = accountNames[t.fromAccountId],
+                                toName = accountNames[t.toAccountId],
+                                currency = currency,
+                                showDivider = index > 0 || group.items.isNotEmpty(),
+                                showDate = !byDay,
+                                onClick = { openTransfer = t },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    openTransfer?.let { t ->
+        com.ledgerly.app.ui.components.TransferSheet(
+            transfer = t,
+            fromName = accountNames[t.fromAccountId],
+            toName = accountNames[t.toAccountId],
+            currency = currency,
+            onDelete = {
+                vm.deleteTransfer(t)
+                openTransfer = null
+                snack(if (t.kind == com.ledgerly.app.data.db.TransferKind.ADJUSTMENT) "Adjustment deleted" else "Transfer deleted", "Undo") { vm.restoreTransfer(t) }
+            },
+            onDismiss = { openTransfer = null },
+        )
     }
 
     if (showMonthSheet) {

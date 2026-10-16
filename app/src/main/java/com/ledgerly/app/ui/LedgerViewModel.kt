@@ -3,7 +3,12 @@ package com.ledgerly.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ledgerly.app.data.db.AccountEntity
+import com.ledgerly.app.data.db.AccountType
 import com.ledgerly.app.data.db.BudgetEntity
+import com.ledgerly.app.data.db.RecurringRuleEntity
+import com.ledgerly.app.data.db.TransferEntity
+import com.ledgerly.app.domain.stats.Balances
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.data.db.ProfileEntity
 import com.ledgerly.app.data.db.TransactionEntity
@@ -59,6 +64,45 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.categoriesAll(p.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val accounts: StateFlow<List<AccountEntity>> = currentProfile
+        .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.accountsFor(p.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val transfers: StateFlow<List<TransferEntity>> = currentProfile
+        .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.transfersFor(p.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val recurring: StateFlow<List<RecurringRuleEntity>> = currentProfile
+        .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.recurringFor(p.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Live balance per account id (opening + income − expenses ± transfers/adjustments). */
+    val balances: StateFlow<Map<Long, Long>> = combine(accounts, transactions, transfers) { a, t, tr ->
+        Balances.perAccount(a, t.map { it.transaction }, tr)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val netWorth: StateFlow<Long> = combine(accounts, balances) { a, b ->
+        a.filter { !it.archived }.sumOf { b[it.id] ?: 0L }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    val appLock: StateFlow<Boolean> = repo.setting(LedgerRepository.KEY_APP_LOCK).map { it == "1" }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val secureScreen: StateFlow<Boolean> = repo.setting(LedgerRepository.KEY_SECURE_SCREEN).map { it == "1" }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val backupFolder: StateFlow<String?> = repo.setting(LedgerRepository.KEY_BACKUP_URI).map { it?.ifBlank { null } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val lastBackupAt: StateFlow<Long?> = repo.setting(LedgerRepository.KEY_LAST_BACKUP).map { it?.toLongOrNull() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setAppLock(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_APP_LOCK, if (on) "1" else "0") }
+    fun setSecureScreen(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_SECURE_SCREEN, if (on) "1" else "0") }
+    fun setBackupFolder(uri: String?) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_BACKUP_URI, uri.orEmpty()) }
+
+    init {
+        // Post any recurring entries that came due while the app was closed.
+        viewModelScope.launch { repo.postDueRecurring() }
+    }
+
     val budgets: StateFlow<List<BudgetEntity>> = currentProfile
         .flatMapLatest { p -> if (p == null) flowOf(emptyList()) else repo.budgetsFor(p.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -86,10 +130,47 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Transactions ----
 
-    fun addTransaction(type: TxType, amountMinor: Long, dateEpochDay: Long, note: String, categoryId: Long?) {
+    fun addTransaction(type: TxType, amountMinor: Long, dateEpochDay: Long, note: String, categoryId: Long?, accountId: Long? = null) {
         val profile = currentProfile.value ?: return
-        viewModelScope.launch { repo.saveTransaction(profile.id, type, amountMinor, dateEpochDay, note, categoryId) }
+        viewModelScope.launch { repo.saveTransaction(profile.id, type, amountMinor, dateEpochDay, note, categoryId, accountId) }
     }
+
+    // ---- Accounts, transfers, adjustments ----
+
+    fun upsertAccount(id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long) {
+        val profile = currentProfile.value ?: return
+        viewModelScope.launch { repo.upsertAccount(profile.id, id, name, type, colorArgb, openingBalanceMinor) }
+    }
+
+    suspend fun setAccountArchived(id: Long, archived: Boolean): Boolean = repo.setAccountArchived(id, archived)
+
+    fun addTransfer(fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String) {
+        val profile = currentProfile.value ?: return
+        viewModelScope.launch { repo.addTransfer(profile.id, fromId, toId, amountMinor, dateEpochDay, note) }
+    }
+
+    fun updateTransfer(t: TransferEntity) = viewModelScope.launch { repo.updateTransfer(t) }
+
+    fun deleteTransfer(t: TransferEntity) = viewModelScope.launch { repo.deleteTransfer(t) }
+
+    fun restoreTransfer(t: TransferEntity) = viewModelScope.launch { repo.restoreTransfer(t) }
+
+    suspend fun reconcile(accountId: Long, actualMinor: Long): Long {
+        val profile = currentProfile.value ?: return 0
+        return repo.reconcile(profile.id, accountId, actualMinor, java.time.LocalDate.now().toEpochDay())
+    }
+
+    suspend fun convertToTransfer(txId: Long, fromId: Long, toId: Long): Boolean = repo.convertToTransfer(txId, fromId, toId)
+
+    // ---- Recurring ----
+
+    fun upsertRecurring(rule: RecurringRuleEntity) = viewModelScope.launch {
+        val profileId = currentProfile.value?.id ?: return@launch
+        repo.upsertRecurring(if (rule.profileId == 0L) rule.copy(profileId = profileId) else rule)
+        repo.postDueRecurring()
+    }
+
+    fun deleteRecurring(rule: RecurringRuleEntity) = viewModelScope.launch { repo.deleteRecurring(rule) }
 
     fun updateTransaction(tx: TransactionEntity) = viewModelScope.launch { repo.updateTransaction(tx) }
 

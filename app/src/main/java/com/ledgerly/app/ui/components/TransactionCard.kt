@@ -105,6 +105,7 @@ fun TransactionRow(
     showDivider: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    accountName: String? = null,
 ) {
     val c = LedgerTheme.colors
     val isIncome = tx.transaction.type == TxType.INCOME
@@ -113,6 +114,7 @@ fun TransactionRow(
     val title = note.ifEmpty { categoryName }
     val subtitle = buildList {
         if (note.isNotEmpty()) add(categoryName) else if (isIncome) add("Income")
+        if (accountName != null) add(accountName)
         if (showDate) add(dayLabel(tx.transaction.dateEpochDay))
     }.joinToString(" · ")
     val tint = tx.category?.let { categoryColor(it.colorArgb) } ?: c.meta
