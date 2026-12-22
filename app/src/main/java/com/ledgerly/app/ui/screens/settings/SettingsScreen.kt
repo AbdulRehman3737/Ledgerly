@@ -198,6 +198,29 @@ fun SettingsScreen(
         }
     }
 
+    // CSV / bank statement: the file is read here, then the mapping sheet takes over.
+    var csvTable by remember { mutableStateOf<com.ledgerly.app.data.export.CsvImport.CsvTable?>(null) }
+    val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val table = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        // A statement is never this big; refuse rather than run out of memory.
+                        val buf = input.readNBytesCompat(CSV_MAX_BYTES + 1)
+                        if (buf.size > CSV_MAX_BYTES) null else buf
+                    }
+                    bytes?.takeIf { it.isNotEmpty() }?.let { com.ledgerly.app.data.export.CsvImport.read(it) }
+                }.getOrNull()
+            }
+            when {
+                table == null -> toast("That file couldn’t be read.")
+                table.columnCount < 2 || table.dataRows.isEmpty() -> toast("That doesn’t look like a statement. Export it from your bank as CSV and try again.")
+                else -> csvTable = table
+            }
+        }
+    }
+
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
@@ -314,6 +337,10 @@ fun SettingsScreen(
                 xlsxImportLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
             }
             LedgerRule(startInset = 56.dp)
+            SettingRow(R.drawable.ph_file_text_regular, "Import CSV / bank statement", "Choose which column is which, then import") {
+                csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+            }
+            LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_export_regular, "Export spreadsheet", "Every transaction as .xlsx") {
                 xlsxExportLauncher.launch("Ledgerly_${java.time.LocalDate.now()}.xlsx")
             }
@@ -398,6 +425,8 @@ fun SettingsScreen(
         )
     }
 
+    csvTable?.let { table -> CsvImportSheet(vm, table, onDismiss = { csvTable = null }) }
+
     if (wipe) EraseDialog(onConfirm = { vm.wipeAll(); wipe = false }, onDismiss = { wipe = false })
 
     if (askExportPassphrase) {
@@ -454,6 +483,22 @@ fun SettingsScreen(
             onDismiss = { askAutoPassphrase = false },
         )
     }
+}
+
+private const val CSV_MAX_BYTES = 20 * 1024 * 1024
+
+/** InputStream.readNBytes is API 33+; this reads up to [limit] bytes on any version. */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    var total = 0
+    while (total < limit) {
+        val n = read(buf, 0, minOf(buf.size, limit - total))
+        if (n < 0) break
+        out.write(buf, 0, n)
+        total += n
+    }
+    return out.toByteArray()
 }
 
 private fun backupMessage(outcome: com.ledgerly.app.data.work.AutoBackupWorker.Outcome, first: Boolean): String = when (outcome) {

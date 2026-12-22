@@ -56,6 +56,17 @@ data class ImportReport(
     val isSuccess: Boolean get() = importedProfiles > 0
 }
 
+/** Outcome of a CSV / bank-statement import; [warnings] are row-numbered reasons rows were skipped. */
+data class CsvImportReport(
+    val imported: Int,
+    val duplicates: Int,
+    val skipped: Int,
+    val addedCategories: Int,
+    val warnings: List<String>,
+) {
+    val message: String get() = com.ledgerly.app.data.export.CsvImport.summary(imported, duplicates, skipped)
+}
+
 class LedgerRepository(private val db: LedgerDatabase) {
 
     companion object {
@@ -714,6 +725,72 @@ class LedgerRepository(private val db: LedgerDatabase) {
             addedBudgets = 0,
             warnings = parsed.warnings,
         )
+    }
+
+    /**
+     * Imports rows from a mapped CSV / bank statement into [profileId]. Rows with no account name
+     * go to [targetAccountId]; rows with no category go to "Other" for their type. All or nothing,
+     * and rows already in the ledger (same type, amount, day and note) are skipped, so importing
+     * the same statement twice adds nothing.
+     */
+    suspend fun importCsv(profileId: Long, mapped: com.ledgerly.app.data.export.CsvImport.MappedCsv, targetAccountId: Long?): CsvImportReport {
+        var added = 0
+        var duplicates = 0
+        var addedCategories = 0
+        try {
+            if (mapped.rows.isNotEmpty()) db.withTransaction {
+                val dedup = ImportDedup(
+                    transactionDao.observeAll(profileId).first().map {
+                        ImportDedup.key(it.transaction.type, it.transaction.amountMinor, it.transaction.dateEpochDay, it.transaction.note)
+                    }
+                )
+                val target = validAccountId(profileId, targetAccountId)
+                val existing = categoryDao.getActive(profileId)
+                val idByKey = mutableMapOf<String, Long>()
+                val accountCache = mutableMapOf<String, Long>()
+                val now = System.currentTimeMillis()
+                for (r in mapped.rows) {
+                    if (dedup.claim(ImportDedup.key(r.type, r.amountMinor, r.dateEpochDay, r.note))) {
+                        duplicates++
+                        continue
+                    }
+                    val name = r.categoryName.ifBlank { "Other" }
+                    val key = r.type.name + "|" + name.lowercase()
+                    val categoryId = idByKey[key]
+                        ?: existing.firstOrNull { it.type == r.type && it.name.equals(name, ignoreCase = true) }?.id
+                        ?: categoryDao.insert(
+                            CategoryEntity(
+                                profileId = profileId,
+                                name = name,
+                                type = r.type,
+                                icon = if (r.type == TxType.EXPENSE) IconCatalog.OTHER.key else IconCatalog.SALARY.key,
+                                colorArgb = Palette.CATEGORY_COLORS[(name.hashCode() and 0x7fffffff) % Palette.CATEGORY_COLORS.size],
+                                isSystem = false,
+                            )
+                        ).also { if (it > 0) addedCategories++ }
+                    if (categoryId <= 0L) continue
+                    idByKey[key] = categoryId
+                    transactionDao.insert(
+                        TransactionEntity(
+                            profileId = profileId,
+                            categoryId = categoryId,
+                            type = r.type,
+                            amountMinor = r.amountMinor,
+                            dateEpochDay = r.dateEpochDay,
+                            note = r.note,
+                            createdAt = now,
+                            accountId = if (r.accountName.isBlank()) target else accountByName(profileId, r.accountName, accountCache),
+                        )
+                    )
+                    added++
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CsvImportReport(0, 0, mapped.skipped, 0, listOf("Something went wrong while importing, so nothing was added. Try again."))
+        }
+        return CsvImportReport(added, duplicates, mapped.skipped, addedCategories, mapped.warnings)
     }
 
     private suspend fun applyImport(backup: ParsedBackup): ImportReport {

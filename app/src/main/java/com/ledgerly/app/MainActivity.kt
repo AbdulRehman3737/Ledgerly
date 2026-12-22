@@ -38,6 +38,8 @@ class MainActivity : FragmentActivity() {
     private val addRequests = mutableStateOf(0)
     /** Bumped when a widget (placed without Pro) asks to open the Ledgerly Pro page. */
     private val proRequests = mutableStateOf(0)
+    /** Play in-app updates; a no-op outside Play installs. */
+    private var updater: com.ledgerly.app.update.AppUpdater? = null
 
     private fun handleIntent(intent: android.content.Intent?) {
         if (intent?.action == com.ledgerly.app.data.work.Notifier.ACTION_ADD) addRequests.value++
@@ -55,6 +57,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         handleIntent(intent)
+        updater = runCatching { com.ledgerly.app.update.AppUpdater(this) }.getOrNull()
         setContent {
             val vm: LedgerViewModel = viewModel()
             LaunchedEffect(addRequests.value) { if (addRequests.value > 0) vm.pendingAdd.value = true }
@@ -83,7 +86,12 @@ class MainActivity : FragmentActivity() {
                     LockScreen(onUnlock = { authenticate() })
                     LaunchedEffect(Unit) { authenticate() }
                 } else {
-                    LedgerlyAppRoot(vm = vm, darkTheme = dark)
+                    LedgerlyAppRoot(
+                        vm = vm,
+                        darkTheme = dark,
+                        updateReady = updater?.updateReady?.value == true,
+                        onRestartForUpdate = { updater?.completeUpdate() },
+                    )
                 }
             }
         }
@@ -99,6 +107,13 @@ class MainActivity : FragmentActivity() {
         // Restore/refresh Ledgerly Pro from Play on every start and resume (catches refunds,
         // pending purchases that completed, and purchases made on another device).
         (application as LedgerlyApp).container.billing.refresh()
+        // Daily Play update check (and resuming one already under way). Never blocks or throws.
+        updater?.onResume()
+    }
+
+    override fun onDestroy() {
+        updater?.onDestroy()
+        super.onDestroy()
     }
 
     override fun onStart() {

@@ -113,6 +113,10 @@ dependencies {
     // billing-ktx: billing-ktx 8.1+ pulls kotlin-stdlib 2.2, which this Kotlin 2.0 compiler can't read.
     implementation("com.android.billingclient:billing:8.3.0")
 
+    // Google Play in-app updates (the app has no server, so Play is how it learns of new versions).
+    // Plain artifact, like billing: app-update-ktx adds nothing this code needs.
+    implementation("com.google.android.play:app-update:2.1.0")
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

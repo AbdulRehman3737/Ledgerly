@@ -5,7 +5,9 @@
          Note: the merged manifest gains INTERNET and ACCESS_NETWORK_STATE from Google Play Billing's
          dependency com.google.android.datatransport:transport-backend-cct (the billing library's own
          diagnostics logging); purchases themselves go through the Play Store app over IPC.
-         ACCESS_NETWORK_STATE, WAKE_LOCK, RECEIVE_BOOT_COMPLETED and FOREGROUND_SERVICE come from WorkManager. -->
+         ACCESS_NETWORK_STATE, WAKE_LOCK, RECEIVE_BOOT_COMPLETED and FOREGROUND_SERVICE come from WorkManager.
+         Play in-app updates (com.google.android.play:app-update) add no permissions, only the
+         non-exported PlayCoreDialogWrapperActivity from play core-common. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application

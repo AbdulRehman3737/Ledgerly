@@ -375,5 +375,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         return repo.importXlsx(LedgerRepository.LEDGER_PROFILE_ID, bytes)
     }
 
+    suspend fun importCsv(mapped: com.ledgerly.app.data.export.CsvImport.MappedCsv, targetAccountId: Long?): com.ledgerly.app.data.repository.CsvImportReport =
+        repo.importCsv(LedgerRepository.LEDGER_PROFILE_ID, mapped, targetAccountId)
+
     fun wipeAll() = viewModelScope.launch { repo.wipeAll() }
 }

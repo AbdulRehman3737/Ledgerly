@@ -59,20 +59,30 @@ private val TABS = listOf(
 )
 
 @Composable
-fun LedgerlyAppRoot(vm: LedgerViewModel, darkTheme: Boolean) {
+fun LedgerlyAppRoot(
+    vm: LedgerViewModel,
+    darkTheme: Boolean,
+    updateReady: Boolean = false,
+    onRestartForUpdate: () -> Unit = {},
+) {
     val current by vm.currentProfile.collectAsStateWithLifecycle()
     val usedBefore by vm.usedBefore.collectAsStateWithLifecycle()
 
     if (current == null) {
         OnboardingScreen(vm = vm, showIntro = !usedBefore, darkTheme = darkTheme)
     } else {
-        MainScaffold(vm = vm, darkTheme = darkTheme)
+        MainScaffold(vm = vm, darkTheme = darkTheme, updateReady = updateReady, onRestartForUpdate = onRestartForUpdate)
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
+fun MainScaffold(
+    vm: LedgerViewModel,
+    darkTheme: Boolean,
+    updateReady: Boolean = false,
+    onRestartForUpdate: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -94,6 +104,21 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
         if (pendingPro) {
             vm.pendingPro.value = false
             navController.navigate("pro") { launchSingleTop = true }
+        }
+    }
+
+    // A Play update finished downloading: offer the restart quietly; it stays until acted on or
+    // closed. Its own host, so the everyday "Transaction added" snackbars don't queue behind it.
+    val updateHostState = remember { SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(updateReady) {
+        if (updateReady) {
+            val result = updateHostState.showSnackbar(
+                message = "An update is ready",
+                actionLabel = "Restart",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (result == SnackbarResult.ActionPerformed) onRestartForUpdate()
         }
     }
 
@@ -139,7 +164,12 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            Column {
+                SnackbarHost(updateHostState)
+                SnackbarHost(snackbarHostState)
+            }
+        },
     ) { padding ->
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedScope provides this) {
