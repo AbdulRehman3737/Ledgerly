@@ -37,11 +37,11 @@ class MigrationTest {
             InstrumentationRegistry.getInstrumentation().targetContext,
             LedgerDatabase::class.java,
             dbName,
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         val cursor = db.openHelper.writableDatabase.query("SELECT COUNT(*), SUM(amountMinor) FROM transactions")
         cursor.moveToFirst()
         assertEquals(2, cursor.getInt(0))
-        assertEquals(722500L, cursor.getLong(1))
+        assertEquals(7_225_000L, cursor.getLong(1)) // v2 -> v3 moved amounts to 3 decimal places (x10)
         cursor.close()
         db.close()
     }
