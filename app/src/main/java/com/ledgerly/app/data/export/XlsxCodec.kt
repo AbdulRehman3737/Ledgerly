@@ -419,8 +419,11 @@ object XlsxCodec {
 }
 /** XML parser hardened against external entities (XXE) — imported files are untrusted. */
 internal fun secureXmlFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
-    isExpandEntityReferences = false
-    isXIncludeAware = false
+    // Android's parser throws UnsupportedOperationException for some of these hardening switches
+    // (XInclude in particular), so each one is best effort. Android doesn't resolve external
+    // entities anyway, and the features below disable them where the parser supports it.
+    runCatching { isExpandEntityReferences = false }
+    runCatching { isXIncludeAware = false }
     runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
     runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
     runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
