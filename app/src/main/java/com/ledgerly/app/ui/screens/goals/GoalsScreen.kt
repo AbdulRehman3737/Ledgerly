@@ -77,6 +77,9 @@ fun GoalsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val contributions by vm.goalContributions.collectAsStateWithLifecycle()
     val currency = vm.currency()
     var creating by remember { mutableStateOf(false) }
+    val isPro by vm.isPro.collectAsStateWithLifecycle()
+    // Debts and goals are Pro: existing ones stay fully usable, only creating new ones is gated.
+    val gate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
     var open by remember { mutableStateOf<GoalEntity?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -85,7 +88,7 @@ fun GoalsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
                 Spacer(Modifier.width(14.dp))
                 Text("Goals", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New goal", { creating = true })
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New goal", { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
             }
         }
         if (goals.isEmpty()) {
@@ -94,8 +97,8 @@ fun GoalsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                     icon = ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular),
                     title = "Save for something good",
                     message = "A trip, a laptop, an emergency fund — set a target and watch it fill up.",
-                    actionLabel = "Create a goal",
-                    onAction = { creating = true },
+                    actionLabel = if (isPro) "Create a goal" else "Create a goal with Pro",
+                    onAction = { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } },
                 )
             }
         }

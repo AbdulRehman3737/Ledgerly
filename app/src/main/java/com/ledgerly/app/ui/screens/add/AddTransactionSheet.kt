@@ -104,6 +104,8 @@ fun AddTransactionSheet(
     val c = LedgerTheme.colors
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    // Receipt photos are Pro; a receipt already attached to an entry stays (and can be replaced only with Pro).
+    val receiptGate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
     val baseCurrency = vm.currency()
     val prefs = vm.formatPrefs.collectAsStateWithLifecycle().value
     fun currencyOf(accountId: Long?): com.ledgerly.app.domain.money.CurrencyInfo =
@@ -343,9 +345,11 @@ fun AddTransactionSheet(
                         ImageVector.vectorResource(if (receipt.isBlank()) R.drawable.ph_receipt_regular else R.drawable.ph_check_regular),
                         if (receipt.isBlank()) "Receipt" else "Receipt added",
                         {
-                            receiptPicker.launch(
-                                androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                            receiptGate.require(com.ledgerly.app.ui.screens.pro.ProFeature.RECEIPTS) {
+                                receiptPicker.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            }
                         },
                     )
                 }

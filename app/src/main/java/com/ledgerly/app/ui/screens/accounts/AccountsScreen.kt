@@ -108,6 +108,7 @@ fun AccountsScreen(
     val c = LedgerTheme.colors
     val scope = rememberCoroutineScope()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val currencyGate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
     val balances by vm.balances.collectAsStateWithLifecycle()
     val netWorth by vm.netWorth.collectAsStateWithLifecycle()
     val txs by vm.transactions.collectAsStateWithLifecycle()
@@ -190,6 +191,7 @@ fun AccountsScreen(
         AccountEditorSheet(
             initial = editing,
             currency = currency,
+            gate = currencyGate,
             onSave = { name, type, color, opening, code ->
                 vm.upsertAccount(editing?.id, name, type, color, opening, code)
                 creating = false
@@ -273,6 +275,7 @@ private fun AccountEditorSheet(
     initial: AccountEntity?,
     currency: CurrencyInfo,
     onSave: (String, AccountType, Long, Long, String) -> Unit,
+    gate: com.ledgerly.app.ui.screens.pro.ProGate,
     onToggleHidden: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -364,7 +367,12 @@ private fun AccountEditorSheet(
         }
     }
     if (pickCurrency) {
-        com.ledgerly.app.ui.components.CurrencyPickerSheet(code, com.ledgerly.app.domain.money.FormatPrefs(), onSelect = { code = it; pickCurrency = false }, onDismiss = { pickCurrency = false })
+        com.ledgerly.app.ui.components.CurrencyPickerSheet(code, com.ledgerly.app.domain.money.FormatPrefs(), onSelect = { sel ->
+            pickCurrency = false
+            // The base currency (and a currency the account already uses) is free; adding another one is Pro.
+            if (sel.equals(currency.code, ignoreCase = true) || sel.equals(initial?.currencyCode, ignoreCase = true)) code = sel
+            else gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.CURRENCIES) { code = sel }
+        }, onDismiss = { pickCurrency = false })
     }
 }
 

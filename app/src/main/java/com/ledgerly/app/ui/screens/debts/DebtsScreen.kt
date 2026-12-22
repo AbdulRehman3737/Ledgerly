@@ -76,6 +76,9 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val payments by vm.debtPayments.collectAsStateWithLifecycle()
     val currency = vm.currency()
     var creating by remember { mutableStateOf(false) }
+    val isPro by vm.isPro.collectAsStateWithLifecycle()
+    // Debts and goals are Pro: existing ones stay fully usable, only creating new ones is gated.
+    val gate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
     var open by remember { mutableStateOf<DebtEntity?>(null) }
     val openList = debts.filter { !Debts.isSettled(it, payments) }
     val settled = debts.filter { Debts.isSettled(it, payments) }
@@ -88,7 +91,7 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
                 Spacer(Modifier.width(14.dp))
                 Text("Debts", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New debt", { creating = true })
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New debt", { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
             }
         }
         if (debts.isEmpty()) {
@@ -97,8 +100,8 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                     icon = ImageVector.vectorResource(R.drawable.ph_hand_coins_duotone),
                     title = "Keep friends and money friendly",
                     message = "Track what you lent or borrowed, record partial payments, and see who still owes what.",
-                    actionLabel = "Add a debt",
-                    onAction = { creating = true },
+                    actionLabel = if (isPro) "Add a debt" else "Add a debt with Pro",
+                    onAction = { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } },
                 )
             }
             return@LazyColumn

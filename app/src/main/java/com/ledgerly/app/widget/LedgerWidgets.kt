@@ -39,6 +39,7 @@ import androidx.glance.text.TextStyle
 import com.ledgerly.app.LedgerlyApp
 import com.ledgerly.app.MainActivity
 import com.ledgerly.app.R
+import com.ledgerly.app.data.billing.ProCache
 import com.ledgerly.app.data.work.Notifier
 import com.ledgerly.app.domain.model.TxType
 import com.ledgerly.app.domain.money.Currencies
@@ -136,9 +137,33 @@ private fun AddButton(context: Context) {
     }
 }
 
+/**
+ * Shown instead of the widget's data when Ledgerly Pro isn't unlocked: a small, quiet prompt.
+ * Tapping opens the app on the Pro page. No data is read or shown.
+ */
+@Composable
+private fun ProPrompt(context: Context) {
+    Column(
+        GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(heroBg).padding(horizontal = 16.dp, vertical = 12.dp)
+            .clickable(actionStartActivity(proIntent(context))),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Ledgerly Pro", style = TextStyle(color = heroText, fontSize = 16.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text("Widgets are part of Pro. Tap to unlock.", style = TextStyle(color = heroMuted, fontSize = 12.sp), maxLines = 2)
+    }
+}
+
+private fun proIntent(context: Context) = Intent(context, MainActivity::class.java).apply {
+    action = MainActivity.ACTION_OPEN_PRO
+    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+}
+
 /** 2×1: "Spent in October" + amount + add. */
 class SpendWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (!ProCache.isPro(context)) {
+            return provideContent { ProPrompt(context) }
+        }
         val data = load(context)
         provideContent {
             Row(
@@ -159,6 +184,9 @@ class SpendWidget : GlanceAppWidget() {
 /** 4×2: amount, pace sparkline and the last three entries. */
 class OverviewWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (!ProCache.isPro(context)) {
+            return provideContent { ProPrompt(context) }
+        }
         val data = load(context)
         val days = YearMonth.now().lengthOfMonth()
         val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES

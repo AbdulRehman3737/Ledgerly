@@ -36,9 +36,12 @@ class MainActivity : FragmentActivity() {
     private var stoppedAt = 0L
     /** Bumped whenever the app is opened from "Add" (shortcut, widget, reminder). */
     private val addRequests = mutableStateOf(0)
+    /** Bumped when a widget (placed without Pro) asks to open the Ledgerly Pro page. */
+    private val proRequests = mutableStateOf(0)
 
     private fun handleIntent(intent: android.content.Intent?) {
         if (intent?.action == com.ledgerly.app.data.work.Notifier.ACTION_ADD) addRequests.value++
+        if (intent?.action == ACTION_OPEN_PRO) proRequests.value++
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -55,6 +58,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val vm: LedgerViewModel = viewModel()
             LaunchedEffect(addRequests.value) { if (addRequests.value > 0) vm.pendingAdd.value = true }
+            LaunchedEffect(proRequests.value) { if (proRequests.value > 0) vm.pendingPro.value = true }
             val theme by vm.themeMode.collectAsStateWithLifecycle()
             val appLock by vm.appLock.collectAsStateWithLifecycle()
             val secure by vm.secureScreen.collectAsStateWithLifecycle()
@@ -90,9 +94,20 @@ class MainActivity : FragmentActivity() {
         stoppedAt = SystemClock.elapsedRealtime()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Restore/refresh Ledgerly Pro from Play on every start and resume (catches refunds,
+        // pending purchases that completed, and purchases made on another device).
+        (application as LedgerlyApp).container.billing.refresh()
+    }
+
     override fun onStart() {
         super.onStart()
         if (stoppedAt != 0L && SystemClock.elapsedRealtime() - stoppedAt > 30_000) locked.value = true
+    }
+
+    companion object {
+        const val ACTION_OPEN_PRO = "com.ledgerly.app.OPEN_PRO"
     }
 
     private fun authenticate() {

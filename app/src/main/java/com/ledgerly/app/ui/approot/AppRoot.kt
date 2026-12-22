@@ -89,6 +89,13 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
             vm.pendingAdd.value = false
         }
     }
+    val pendingPro by vm.pendingPro.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(pendingPro) {
+        if (pendingPro) {
+            vm.pendingPro.value = false
+            navController.navigate("pro") { launchSingleTop = true }
+        }
+    }
 
     fun openEditor(tx: TransactionWithCategory?) {
         sheetEditTx = tx
@@ -117,7 +124,7 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (currentRoute !in setOf("settings", "accounts", "recurring", "debts", "goals") && currentRoute?.startsWith("tx/") != true) {
+            if (currentRoute !in setOf("settings", "accounts", "recurring", "debts", "goals", "pro") && currentRoute?.startsWith("tx/") != true) {
                 FloatingTabBar(
                     tabs = TABS,
                     currentRoute = currentRoute,
@@ -185,6 +192,9 @@ fun MainScaffold(vm: LedgerViewModel, darkTheme: Boolean) {
                     }
                     composable("goals") {
                         com.ledgerly.app.ui.screens.goals.GoalsScreen(vm = vm, onBack = { navController.popBackStack() })
+                    }
+                    composable("pro") {
+                        com.ledgerly.app.ui.screens.pro.ProScreen(vm = vm, onBack = { navController.popBackStack() })
                     }
                     composable("recurring") {
                         com.ledgerly.app.ui.screens.recurring.RecurringScreen(vm = vm, onBack = { navController.popBackStack() })

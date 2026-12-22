@@ -110,7 +110,7 @@ private fun WelcomeStep(onNext: () -> Unit) {
             Text("Your money,\non paper.", style = MaterialTheme.typography.displayMedium, color = c.onHero)
             Spacer(Modifier.height(10.dp))
             Text(
-                "A calm, private ledger. No account, no internet, no ads — everything stays on this phone.",
+                "A calm, private ledger. No account, no tracking, no ads — everything stays on this phone.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.heroMuted,
             )

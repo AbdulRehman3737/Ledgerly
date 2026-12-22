@@ -111,6 +111,11 @@ fun DashboardScreen(
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val balances by vm.balances.collectAsStateWithLifecycle()
     val netWorth by vm.netWorth.collectAsStateWithLifecycle()
+    val debts by vm.debts.collectAsStateWithLifecycle()
+    val debtPayments by vm.debtPayments.collectAsStateWithLifecycle()
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    val contributions by vm.goalContributions.collectAsStateWithLifecycle()
+    val isPro by vm.isPro.collectAsStateWithLifecycle()
     val currency = vm.currency()
 
     val now = YearMonth.now()
@@ -173,6 +178,19 @@ fun DashboardScreen(
                 )
             }
 
+            item {
+                PlansRow(
+                    debts = debts,
+                    debtPayments = debtPayments,
+                    goals = goals,
+                    contributions = contributions,
+                    currency = currency,
+                    isPro = isPro,
+                    onDebts = { onNavigate("debts") },
+                    onGoals = { onNavigate("goals") },
+                )
+            }
+
             if (selectedMonth == YearMonth.now()) {
                 val insight = com.ledgerly.app.domain.stats.InsightsEngine.generate(txs) { com.ledgerly.app.domain.money.MoneyFormatter.format(it, currency) }.firstOrNull()
                 if (insight != null) item { com.ledgerly.app.ui.components.InsightCard(insight, Modifier.padding(top = 12.dp)) }
@@ -199,6 +217,73 @@ fun DashboardScreen(
             onSelect = { m -> if (m != null) selectedMonthKey = m.toString(); showMonthSheet = false },
             onDismiss = { showMonthSheet = false },
         )
+    }
+}
+
+/**
+ * Debts and Goals, side by side: a one-line status each, tap to open. Both are Ledgerly Pro;
+ * the screens themselves show existing entries to everyone and gate only creating new ones.
+ */
+@Composable
+private fun PlansRow(
+    debts: List<com.ledgerly.app.data.db.DebtEntity>,
+    debtPayments: List<com.ledgerly.app.data.db.DebtPaymentEntity>,
+    goals: List<com.ledgerly.app.data.db.GoalEntity>,
+    contributions: List<com.ledgerly.app.data.db.GoalContributionEntity>,
+    currency: CurrencyInfo,
+    isPro: Boolean,
+    onDebts: () -> Unit,
+    onGoals: () -> Unit,
+) {
+    val open = debts.filter { !com.ledgerly.app.domain.stats.Debts.isSettled(it, debtPayments) }
+    val owedToYou = open.filter { it.direction == com.ledgerly.app.data.db.DebtDirection.LENT }
+        .sumOf { com.ledgerly.app.domain.stats.Debts.remaining(it, debtPayments) }
+    val youOwe = open.filter { it.direction == com.ledgerly.app.data.db.DebtDirection.BORROWED }
+        .sumOf { com.ledgerly.app.domain.stats.Debts.remaining(it, debtPayments) }
+    val debtLine = when {
+        open.isEmpty() && debts.isEmpty() -> "Lent or borrowed"
+        open.isEmpty() -> "All settled"
+        youOwe > 0 && owedToYou == 0L -> "You owe " + MoneyFormatter.compact(youOwe, currency)
+        owedToYou > 0 && youOwe == 0L -> MoneyFormatter.compact(owedToYou, currency) + " owed to you"
+        else -> "${open.size} open"
+    }
+    val activeGoals = goals.filter { !it.archived }
+    val goalLine = if (activeGoals.isEmpty()) "Save towards something" else {
+        val saved = activeGoals.sumOf { com.ledgerly.app.domain.stats.Goals.saved(it, contributions) }
+        val target = activeGoals.sumOf { it.targetMinor }.coerceAtLeast(1L)
+        "${(saved * 100 / target).coerceIn(0L, 100L)}% of " + (if (activeGoals.size == 1) "1 goal" else "${activeGoals.size} goals")
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PlanTile(R.drawable.ph_hand_coins_duotone, "Debts", debtLine, showPro = !isPro && debts.isEmpty(), onClick = onDebts, modifier = Modifier.weight(1f))
+        PlanTile(R.drawable.ph_piggy_bank_duotone, "Goals", goalLine, showPro = !isPro && goals.isEmpty(), onClick = onGoals, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun PlanTile(
+    @androidx.annotation.DrawableRes icon: Int,
+    title: String,
+    line: String,
+    showPro: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LedgerTheme.colors
+    Column(
+        modifier
+            .ledgerCard()
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open $title", onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(ImageVector.vectorResource(icon), null, tint = c.secondary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.weight(1f))
+            if (showPro) com.ledgerly.app.ui.screens.pro.ProBadge()
+            else Icon(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), null, tint = c.meta, modifier = Modifier.size(12.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = c.ink)
+        Text(line, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

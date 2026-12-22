@@ -86,6 +86,8 @@ fun StatsScreen(
     var showPeriodSheet by remember { mutableStateOf(false) }
     var selectedSlice by remember { mutableStateOf<Int?>(null) }
     var showRecap by remember { mutableStateOf(false) }
+    val isPro by vm.isPro.collectAsStateWithLifecycle()
+    val gate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
 
     val period = Periods.of(periodType, customStart = customStart?.let(LocalDate::ofEpochDay), customEnd = customEnd?.let(LocalDate::ofEpochDay))
     val spent = Statistics.expense(txs, period)
@@ -129,16 +131,25 @@ fun StatsScreen(
             item {
                 Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("For you", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
-                    insights.take(4).forEach { com.ledgerly.app.ui.components.InsightCard(it) }
+                    // Free shows the top card (the same one Home shows); Pro shows them all.
+                    insights.take(if (isPro) 4 else 1).forEach { com.ledgerly.app.ui.components.InsightCard(it) }
+                    val more = insights.take(4).size - 1
+                    if (!isPro && more > 0) {
+                        com.ledgerly.app.ui.screens.pro.ProTeaser(
+                            title = if (more == 1) "1 more insight this month" else "$more more insights this month",
+                            line = "See every card and share a monthly recap with Ledgerly Pro.",
+                            onClick = { gate.show(com.ledgerly.app.ui.screens.pro.ProFeature.INSIGHTS) },
+                        )
+                    }
                 }
             }
         }
         item {
             Text(
-                "Share " + YearMonth.from(period.start).format(DateTimeFormatter.ofPattern("MMMM")) + " recap",
+                "Share " + YearMonth.from(period.start).format(DateTimeFormatter.ofPattern("MMMM")) + " recap" + if (isPro) "" else " · Pro",
                 style = MaterialTheme.typography.labelLarge,
                 color = c.secondary,
-                modifier = Modifier.padding(top = 14.dp).clip(CircleShape).clickable { showRecap = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.padding(top = 14.dp).clip(CircleShape).clickable { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.INSIGHTS) { showRecap = true } }.padding(horizontal = 8.dp, vertical = 8.dp),
             )
         }
 

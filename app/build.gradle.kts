@@ -109,6 +109,10 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 
+    // Google Play Billing for the one-time "Ledgerly Pro" unlock. The plain (Java) artifact, not
+    // billing-ktx: billing-ktx 8.1+ pulls kotlin-stdlib 2.2, which this Kotlin 2.0 compiler can't read.
+    implementation("com.android.billingclient:billing:8.3.0")
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

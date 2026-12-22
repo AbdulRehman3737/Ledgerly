@@ -31,7 +31,7 @@ import com.ledgerly.app.ui.theme.LedgerTheme
 
 /**
  * Exchange rates (spec D7): one field per foreign currency used by an account. Rates are typed
- * by hand — Ledgerly has no internet permission — and stamped with when they were last changed.
+ * by hand — Ledgerly never fetches anything online — and stamped with when they were last changed.
  */
 @Composable
 fun RatesSheet(

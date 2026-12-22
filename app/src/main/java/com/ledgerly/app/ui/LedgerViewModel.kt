@@ -178,6 +178,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Set by the launcher shortcut, widget or reminder; the app root opens the Add sheet once. */
     val pendingAdd = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Set when a Pro-only widget is tapped; the app root opens the Pro page once. */
+    val pendingPro = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     fun setAppLock(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_APP_LOCK, if (on) "1" else "0") }
     fun setSecureScreen(on: Boolean) = viewModelScope.launch { repo.putSetting(LedgerRepository.KEY_SECURE_SCREEN, if (on) "1" else "0") }
@@ -298,9 +300,69 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteBudget(budgetId: Long) = viewModelScope.launch { repo.deleteBudget(budgetId) }
 
+
+    // ---- Ledgerly Pro ----
+
+    private val billing = (app as com.ledgerly.app.LedgerlyApp).container.billing
+
+    /** Unlocked by the one-time "ledgerly_pro" purchase (or the debug override in debug builds). */
+    val isPro: StateFlow<Boolean> = billing.isPro
+    val proPending: StateFlow<Boolean> = billing.pending
+    val proPrice: StateFlow<String?> = billing.price
+    val proDebugOverride: StateFlow<Boolean> = billing.debugOverride
+    val proDebugAvailable: Boolean get() = billing.debugAvailable
+
+    fun refreshPro() = billing.refresh()
+    suspend fun buyPro(activity: android.app.Activity): String? = billing.buy(activity)
+    suspend fun restorePro(): String = billing.restore()
+    fun setProDebugOverride(on: Boolean) = billing.setDebugOverride(on)
+
+    // ---- Backup encryption ----
+
+    private val autoBackupKey = com.ledgerly.app.data.export.AutoBackupKey(app)
+    private val _autoBackupEncrypted = kotlinx.coroutines.flow.MutableStateFlow(autoBackupKey.isEnabled)
+    /** Daily backups are written as passphrase-encrypted envelopes instead of plain JSON. */
+    val autoBackupEncrypted: StateFlow<Boolean> = _autoBackupEncrypted
+
+    /** Sets (or with null, removes) the passphrase used for daily backups. */
+    suspend fun setAutoBackupPassphrase(passphrase: CharArray?): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val ok = runCatching {
+            if (passphrase == null) autoBackupKey.disable() else autoBackupKey.enable(passphrase)
+        }.isSuccess
+        passphrase?.fill(' ')
+        _autoBackupEncrypted.value = autoBackupKey.isEnabled
+        ok
+    }
+
+    fun isEncryptedBackup(raw: String): Boolean = com.ledgerly.app.data.export.BackupCrypto.isEncrypted(raw)
+
+    /** Decrypts an encrypted backup; null passphrase result means wrong passphrase (message in [Result]). */
+    suspend fun decryptBackup(raw: String, passphrase: CharArray): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        try {
+            Result.success(com.ledgerly.app.data.export.BackupCrypto.decrypt(raw, passphrase))
+        } catch (e: com.ledgerly.app.data.export.BackupCrypto.WrongPassphraseException) {
+            Result.failure(Exception("That passphrase doesn't open this backup. Check it and try again."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "This backup couldn't be opened."))
+        } finally {
+            passphrase.fill(' ')
+        }
+    }
+
     // ---- Data management ----
 
-    suspend fun exportJson(): String = repo.exportAll()
+    /** Full JSON backup; with a non-empty [passphrase] it is wrapped in an encrypted envelope. */
+    suspend fun exportJson(passphrase: CharArray? = null): String {
+        val plain = repo.exportAll()
+        if (passphrase == null || passphrase.isEmpty()) return plain
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                com.ledgerly.app.data.export.BackupCrypto.encrypt(plain, passphrase)
+            } finally {
+                passphrase.fill(' ')
+            }
+        }
+    }
 
     suspend fun importJson(raw: String): ImportReport = repo.importJson(raw)
 

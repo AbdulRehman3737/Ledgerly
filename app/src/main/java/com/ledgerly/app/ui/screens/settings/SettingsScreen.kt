@@ -128,11 +128,38 @@ fun SettingsScreen(
         } else action()
     }
 
+    val isPro by vm.isPro.collectAsStateWithLifecycle()
+    val proPrice by vm.proPrice.collectAsStateWithLifecycle()
+    val autoEncrypted by vm.autoBackupEncrypted.collectAsStateWithLifecycle()
+    val gate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
+
+    // Manual backup: optional passphrase first, then the file picker.
+    var askExportPassphrase by remember { mutableStateOf(false) }
+    var exportPassphrase by remember { mutableStateOf<CharArray?>(null) }
+    // Restore: an encrypted file waits here until its passphrase is entered.
+    var lockedBackup by remember { mutableStateOf<String?>(null) }
+    var unlockError by remember { mutableStateOf<String?>(null) }
+    var unlocking by remember { mutableStateOf(false) }
+    var askAutoPassphrase by remember { mutableStateOf(false) }
+
+    suspend fun restore(raw: String) {
+        val report = vm.importJson(raw)
+        toast(
+            if (report.isSuccess) "Restored ${report.addedTransactions} transactions, ${report.addedCategories} new categories, ${report.addedBudgets} budgets"
+            else report.warnings.firstOrNull() ?: "Nothing was imported.",
+        )
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        val passphrase = exportPassphrase
+        exportPassphrase = null
+        if (uri == null) { passphrase?.fill(' '); return@rememberLauncherForActivityResult }
         scope.launch {
-            val ok = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportJson().toByteArray(Charsets.UTF_8)); true } ?: false }.getOrDefault(false)
-            toast(if (ok) "Backup saved" else "Couldn't save the backup. Try another folder.")
+            val ok = runCatching {
+                val payload = vm.exportJson(passphrase)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)); true } ?: false
+            }.getOrDefault(false)
+            toast(if (ok) (if (passphrase != null) "Encrypted backup saved. Keep the passphrase somewhere safe." else "Backup saved") else "Couldn't save the backup. Try another folder.")
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -140,11 +167,12 @@ fun SettingsScreen(
         scope.launch {
             val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
             if (raw.isEmpty()) return@launch toast("That file couldn't be read.")
-            val report = vm.importJson(raw)
-            toast(
-                if (report.isSuccess) "Restored ${report.addedTransactions} transactions, ${report.addedCategories} new categories, ${report.addedBudgets} budgets"
-                else report.warnings.firstOrNull() ?: "Nothing was imported.",
-            )
+            if (vm.isEncryptedBackup(raw)) {
+                unlockError = null
+                lockedBackup = raw
+            } else {
+                restore(raw)
+            }
         }
     }
     val xlsxExportLauncher = rememberLauncherForActivityResult(
@@ -178,10 +206,10 @@ fun SettingsScreen(
                 android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
         }
-        vm.setBackupFolder(uri.toString())
         scope.launch {
-            val ok = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
-            toast(if (ok) "Backed up. Ledgerly will save a copy here every day." else "Couldn't write to that folder. Pick another one.")
+            vm.setBackupFolder(uri.toString()).join()
+            val outcome = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
+            toast(backupMessage(outcome, first = true))
         }
     }
 
@@ -194,10 +222,22 @@ fun SettingsScreen(
             Text("Settings", style = MaterialTheme.typography.displaySmall, color = c.ink)
         }
 
+        Group("Ledgerly Pro") {
+            SettingRow(
+                R.drawable.ph_sparkle_duotone,
+                if (isPro) "Pro is unlocked" else "Unlock Ledgerly Pro" + (proPrice?.let { " · $it" } ?: ""),
+                if (isPro) "Thank you for supporting an app with no ads and no tracking"
+                else "Widgets, currencies, receipts, debts and goals, recaps, daily backup. One-time purchase.",
+            ) { onNavigate("pro") }
+        }
         Group("General") {
             SettingRow(R.drawable.ph_currency_circle_dollar_regular, "Currency and format", formatPreview(currency)) { sheet = "currency" }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_globe_regular, "Exchange rates", "For accounts in other currencies") { sheet = "rates" }
+            val hasForeign = accounts.any { !it.currencyCode.equals(currency.code, ignoreCase = true) }
+            SettingRow(R.drawable.ph_globe_regular, "Exchange rates", if (isPro || hasForeign) "For accounts in other currencies" else "For accounts in other currencies · Pro") {
+                // Rates for accounts that already use another currency always stay editable.
+                if (hasForeign) sheet = "rates" else gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.CURRENCIES) { sheet = "rates" }
+            }
             LedgerRule(startInset = 56.dp)
             SettingRow(
                 R.drawable.ph_circle_half_regular, "Appearance",
@@ -209,9 +249,9 @@ fun SettingsScreen(
             LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_repeat_regular, "Recurring", if (recurring.isEmpty()) "Rent, bills, salary — logged automatically" else "${recurring.count { it.active }} active") { onNavigate("recurring") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_hand_coins_duotone, "Debts", "Money you lent or borrowed") { onNavigate("debts") }
+            SettingRow(R.drawable.ph_hand_coins_duotone, "Debts", "Money you lent or borrowed" + if (isPro) "" else " · Pro") { onNavigate("debts") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_piggy_bank_regular, "Goals", "Save towards something") { onNavigate("goals") }
+            SettingRow(R.drawable.ph_piggy_bank_regular, "Goals", "Save towards something" + if (isPro) "" else " · Pro") { onNavigate("goals") }
             LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_tag_regular, "Categories", "${categoriesAll.count { !it.archived }} in use · ${categoriesAll.count { it.archived }} hidden") { sheet = "categories" }
         }
@@ -230,20 +270,41 @@ fun SettingsScreen(
             ToggleRow(R.drawable.ph_eye_slash_regular, "Hide in recent apps", "Blank the preview and block screenshots", secureScreen) { vm.setSecureScreen(it) }
         }
         Group("Automatic backup") {
+            val pro = com.ledgerly.app.ui.screens.pro.ProFeature.AUTO_BACKUP
             SettingRow(
                 R.drawable.ph_cloud_duotone,
-                if (backupFolder == null) "Choose a backup folder" else "Daily backup is on",
-                lastBackupAt?.let { "Last saved " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) }
-                    ?: "Pick a folder (e.g. one synced to Drive) and we'll keep the last 7 days",
-            ) { folderLauncher.launch(null) }
-            if (backupFolder != null) {
+                when {
+                    backupFolder == null -> "Choose a backup folder" + if (isPro) "" else " · Pro"
+                    !isPro -> "Daily backup is paused"
+                    else -> "Daily backup is on"
+                },
+                when {
+                    backupFolder != null && !isPro -> "Daily backup is part of Ledgerly Pro. Files already saved stay in your folder."
+                    else -> lastBackupAt?.let { "Last saved " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) }
+                        ?: "Pick a folder (e.g. one synced to Drive) and we'll keep the last 7 days"
+                },
+            ) { gate.require(pro) { folderLauncher.launch(null) } }
+            if (backupFolder != null && isPro) {
+                LedgerRule(startInset = 56.dp)
+                ToggleRow(
+                    R.drawable.ph_lock_simple_regular,
+                    "Encrypt daily backups",
+                    if (autoEncrypted) "On: files need your passphrase to restore. It can't be recovered if lost."
+                    else "Off: daily files are plain JSON. Anyone who can open the folder can read them.",
+                    autoEncrypted,
+                ) { on ->
+                    if (on) askAutoPassphrase = true
+                    else scope.launch { vm.setAutoBackupPassphrase(null); toast("Daily backups will be saved as plain JSON.") }
+                }
                 LedgerRule(startInset = 56.dp)
                 SettingRow(R.drawable.ph_download_simple_regular, "Back up now", "Save a copy to your folder") {
                     scope.launch {
-                        val ok = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
-                        toast(if (ok) "Backup saved" else "Couldn't write to the folder. Choose it again.")
+                        val outcome = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
+                        toast(backupMessage(outcome, first = false))
                     }
                 }
+            }
+            if (backupFolder != null) {
                 LedgerRule(startInset = 56.dp)
                 SettingRow(R.drawable.ph_x_regular, "Turn off daily backup", "Existing backup files stay where they are") { vm.setBackupFolder(null) }
             }
@@ -257,16 +318,16 @@ fun SettingsScreen(
                 xlsxExportLauncher.launch("Ledgerly_${java.time.LocalDate.now()}.xlsx")
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_download_simple_regular, "Back up", "Save everything to a .json file") {
-                exportLauncher.launch("ledgerly_backup_${java.time.LocalDate.now()}.json")
+            SettingRow(R.drawable.ph_download_simple_regular, "Back up", "Save everything to a .json file, optionally encrypted") {
+                askExportPassphrase = true
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_upload_simple_regular, "Restore", "Merge a backup into this ledger") {
+            SettingRow(R.drawable.ph_upload_simple_regular, "Restore", "Merge a backup (plain or encrypted) into this ledger") {
                 importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             }
         }
         Group("About") {
-            SettingRow(R.drawable.ph_shield_check_regular, "Private by design", "No account, no internet permission. Your data stays on this phone.") {}
+            SettingRow(R.drawable.ph_shield_check_regular, "Private by design", "No account, no ads, no tracking. Your ledger stays on this phone unless you export it.") {}
             LedgerRule(startInset = 56.dp)
             SettingRow(R.drawable.ph_info_regular, "Ledgerly ${BuildConfig.VERSION_NAME}", "Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)") {}
         }
@@ -338,6 +399,68 @@ fun SettingsScreen(
     }
 
     if (wipe) EraseDialog(onConfirm = { vm.wipeAll(); wipe = false }, onDismiss = { wipe = false })
+
+    if (askExportPassphrase) {
+        PassphraseDialog(
+            mode = PassphraseMode.EXPORT,
+            onConfirm = { pass ->
+                askExportPassphrase = false
+                exportPassphrase = pass
+                val suffix = if (pass != null) "_encrypted" else ""
+                exportLauncher.launch("ledgerly_backup_${java.time.LocalDate.now()}$suffix.json")
+            },
+            onDismiss = { askExportPassphrase = false },
+        )
+    }
+
+    lockedBackup?.let { raw ->
+        PassphraseDialog(
+            mode = PassphraseMode.UNLOCK,
+            error = unlockError,
+            busy = unlocking,
+            onConfirm = { pass ->
+                if (pass == null) return@PassphraseDialog
+                unlocking = true
+                scope.launch {
+                    vm.decryptBackup(raw, pass)
+                        .onSuccess { plain ->
+                            lockedBackup = null
+                            unlockError = null
+                            restore(plain)
+                        }
+                        .onFailure { unlockError = it.message }
+                    unlocking = false
+                }
+            },
+            onDismiss = { lockedBackup = null; unlockError = null },
+        )
+    }
+
+    if (askAutoPassphrase) {
+        var saving by remember { mutableStateOf(false) }
+        PassphraseDialog(
+            mode = PassphraseMode.AUTO_BACKUP,
+            busy = saving,
+            onConfirm = { pass ->
+                if (pass == null) return@PassphraseDialog
+                saving = true
+                scope.launch {
+                    val ok = vm.setAutoBackupPassphrase(pass)
+                    saving = false
+                    askAutoPassphrase = false
+                    toast(if (ok) "Daily backups are now encrypted. Restoring them needs this passphrase." else "Couldn't set up encryption on this device.")
+                }
+            },
+            onDismiss = { askAutoPassphrase = false },
+        )
+    }
+}
+
+private fun backupMessage(outcome: com.ledgerly.app.data.work.AutoBackupWorker.Outcome, first: Boolean): String = when (outcome) {
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SAVED -> if (first) "Backed up. Ledgerly will save a copy here every day." else "Backup saved"
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SKIPPED -> "Daily backup is part of Ledgerly Pro."
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.WRITE_FAILED -> if (first) "Couldn't write to that folder. Pick another one." else "Couldn't write to the folder. Choose it again."
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.KEY_UNAVAILABLE -> "The encryption key is gone (screen lock reset?). Turn encryption off and on again to set the passphrase."
 }
 
 @Composable
