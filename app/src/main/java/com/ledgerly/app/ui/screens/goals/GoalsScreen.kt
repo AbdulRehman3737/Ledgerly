@@ -172,7 +172,7 @@ private fun GoalEditorSheet(currency: CurrencyInfo, onSave: (GoalEntity) -> Unit
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Create goal", {
                 val t = target ?: return@PrimaryButton
-                onSave(GoalEntity(profileId = 0, name = name.trim(), icon = IconCatalog.suggest(name)?.key ?: "savings", colorArgb = color, targetMinor = t, deadlineEpochDay = deadline?.toEpochDay(), createdAt = System.currentTimeMillis()))
+                onSave(GoalEntity(name = name.trim(), icon = IconCatalog.suggest(name)?.key ?: "savings", colorArgb = color, targetMinor = t, deadlineEpochDay = deadline?.toEpochDay(), createdAt = System.currentTimeMillis()))
             }, enabled = name.isNotBlank() && (target ?: 0L) > 0 && !expr.hasOperator)
         }
     }

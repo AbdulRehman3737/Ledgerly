@@ -65,7 +65,7 @@ fun LedgerlyAppRoot(
     updateReady: Boolean = false,
     onRestartForUpdate: () -> Unit = {},
 ) {
-    val current by vm.currentProfile.collectAsStateWithLifecycle()
+    val current by vm.ledger.collectAsStateWithLifecycle()
     val usedBefore by vm.usedBefore.collectAsStateWithLifecycle()
 
     if (current == null) {

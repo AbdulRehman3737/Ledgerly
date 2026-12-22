@@ -72,11 +72,11 @@ private data class WidgetData(
 
 private suspend fun load(context: Context): WidgetData {
     val repo = (context.applicationContext as LedgerlyApp).container.repository
-    val profile = repo.profiles.first().firstOrNull()
+    val ledger = repo.ledger.first()
     val month = YearMonth.now()
-    if (profile == null) return WidgetData("—", month.month.name.lowercase().replaceFirstChar { it.uppercase() }, emptyList(), emptyList())
-    val currency = Currencies.resolve(profile.currencyCode, repo.formatPrefs.first())
-    val txs = repo.transactionsFor(profile.id).first()
+    if (ledger == null) return WidgetData("—", month.month.name.lowercase().replaceFirstChar { it.uppercase() }, emptyList(), emptyList())
+    val currency = Currencies.resolve(ledger.currencyCode, repo.formatPrefs.first())
+    val txs = repo.transactions.first()
     val series = Statistics.cumulativeDaily(txs, TxType.EXPENSE, month, LocalDate.now().dayOfMonth)
     val recent = txs.take(3).map { t ->
         val title = t.transaction.note.ifBlank { t.category?.name ?: "Transaction" }

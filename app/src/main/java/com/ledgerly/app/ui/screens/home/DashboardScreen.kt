@@ -104,7 +104,7 @@ fun DashboardScreen(
     onEdit: (TransactionWithCategory) -> Unit,
     onNavigate: (String) -> Unit,
 ) {
-    val profile by vm.currentProfile.collectAsStateWithLifecycle()
+    val profile by vm.ledger.collectAsStateWithLifecycle()
     val txs by vm.statsTransactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categoriesAll by vm.categoriesAll.collectAsStateWithLifecycle()

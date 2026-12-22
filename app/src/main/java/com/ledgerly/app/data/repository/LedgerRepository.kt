@@ -42,8 +42,12 @@ import com.ledgerly.app.domain.money.SymbolPosition
 import com.ledgerly.app.domain.model.BudgetPeriod
 import com.ledgerly.app.domain.model.ThemeMode
 import com.ledgerly.app.domain.model.TxType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 data class ImportReport(
@@ -67,10 +71,28 @@ data class CsvImportReport(
     val message: String get() = com.ledgerly.app.data.export.CsvImport.summary(imported, duplicates, skipped)
 }
 
+/**
+ * Single source of truth for the app's data.
+ *
+ * Ledgerly keeps one ledger. The database still has a `profiles` table and a `profileId` column
+ * on every table (from an early multi-profile design; kept so existing installs and backups need
+ * no migration), but that id never leaves this class: callers just ask for "the" transactions,
+ * accounts and so on, and the repository scopes every query to the single ledger row, which
+ * also stores the base currency.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LedgerRepository(private val db: LedgerDatabase) {
 
     companion object {
+        /** Id given to the ledger row on a fresh install. Migrated installs may use another id. */
         const val LEDGER_PROFILE_ID = 1L
+
+        /**
+         * Picks the single ledger row: the canonical id if present, otherwise the oldest row
+         * ([rows] is ordered by creation time). Extra rows can only exist on very old installs.
+         */
+        fun pickLedger(rows: List<ProfileEntity>): ProfileEntity? =
+            rows.firstOrNull { it.id == LEDGER_PROFILE_ID } ?: rows.firstOrNull()
         const val KEY_THEME = "theme_mode"
         const val KEY_USED = "used_before"
         const val KEY_FORMAT = "money_format"
@@ -109,7 +131,12 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     // ---- Observables ----
 
-    val profiles: Flow<List<ProfileEntity>> = profileDao.observeAll()
+    /** The single ledger row (base currency), or null before onboarding has finished. */
+    val ledger: Flow<ProfileEntity?> = profileDao.observeAll().map { pickLedger(it) }.distinctUntilChanged()
+
+    /** Scopes a per-ledger query to the current ledger row; empty until the ledger exists. */
+    private fun <T> perLedger(query: (Long) -> Flow<List<T>>): Flow<List<T>> =
+        ledger.map { it?.id }.distinctUntilChanged().flatMapLatest { id -> if (id == null) flowOf(emptyList()) else query(id) }
 
     val themeMode: Flow<ThemeMode> = settingsDao.observe(KEY_THEME).map {
         when (it?.value) {
@@ -123,36 +150,39 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     val usedBefore: Flow<Boolean> = settingsDao.observe(KEY_USED).map { it != null }
 
-    fun transactionsFor(profileId: Long): Flow<List<TransactionWithCategory>> =
-        transactionDao.observeAll(profileId)
+    val transactions: Flow<List<TransactionWithCategory>> = perLedger { transactionDao.observeAll(it) }
 
-    fun categoriesActive(profileId: Long): Flow<List<CategoryEntity>> =
-        categoryDao.observeActive(profileId)
+    val categoriesActive: Flow<List<CategoryEntity>> = perLedger { categoryDao.observeActive(it) }
 
-    fun categoriesAll(profileId: Long): Flow<List<CategoryEntity>> =
-        categoryDao.observeAll(profileId)
+    val categoriesAll: Flow<List<CategoryEntity>> = perLedger { categoryDao.observeAll(it) }
 
-    fun accountsFor(profileId: Long): Flow<List<AccountEntity>> = accountDao.observeAll(profileId)
+    val accounts: Flow<List<AccountEntity>> = perLedger { accountDao.observeAll(it) }
 
-    fun transfersFor(profileId: Long): Flow<List<TransferEntity>> = transferDao.observeAll(profileId)
+    val transfers: Flow<List<TransferEntity>> = perLedger { transferDao.observeAll(it) }
 
-    fun recurringFor(profileId: Long): Flow<List<RecurringRuleEntity>> = recurringDao.observeAll(profileId)
+    val recurring: Flow<List<RecurringRuleEntity>> = perLedger { recurringDao.observeAll(it) }
 
-    fun debtsFor(profileId: Long): Flow<List<DebtEntity>> = debtDao.observeAll(profileId)
+    val debts: Flow<List<DebtEntity>> = perLedger { debtDao.observeAll(it) }
     val debtPayments: Flow<List<DebtPaymentEntity>> = debtDao.observePayments()
-    fun goalsFor(profileId: Long): Flow<List<GoalEntity>> = goalDao.observeAll(profileId)
+    val goals: Flow<List<GoalEntity>> = perLedger { goalDao.observeAll(it) }
     val goalContributions: Flow<List<GoalContributionEntity>> = goalDao.observeContributions()
     val rates: Flow<List<ExchangeRateEntity>> = rateDao.observeAll()
 
     // ---- Debts ----
-    suspend fun upsertDebt(d: DebtEntity): Long = if (d.id == 0L) debtDao.insert(d) else { debtDao.update(d); d.id }
+    suspend fun upsertDebt(debt: DebtEntity): Long {
+        val d = if (debt.profileId == 0L) debt.copy(profileId = ledgerId()) else debt
+        return if (d.id == 0L) debtDao.insert(d) else { debtDao.update(d); d.id }
+    }
     suspend fun deleteDebt(d: DebtEntity) = debtDao.delete(d)
     suspend fun addDebtPayment(debtId: Long, amountMinor: Long, dateEpochDay: Long): Long =
         debtDao.insertPayment(DebtPaymentEntity(debtId = debtId, amountMinor = amountMinor, dateEpochDay = dateEpochDay, createdAt = System.currentTimeMillis()))
     suspend fun deleteDebtPayment(p: DebtPaymentEntity) = debtDao.deletePayment(p)
 
     // ---- Goals ----
-    suspend fun upsertGoal(g: GoalEntity): Long = if (g.id == 0L) goalDao.insert(g) else { goalDao.update(g); g.id }
+    suspend fun upsertGoal(goal: GoalEntity): Long {
+        val g = if (goal.profileId == 0L) goal.copy(profileId = ledgerId()) else goal
+        return if (g.id == 0L) goalDao.insert(g) else { goalDao.update(g); g.id }
+    }
     suspend fun deleteGoal(g: GoalEntity) = goalDao.delete(g)
     suspend fun addGoalContribution(goalId: Long, amountMinor: Long, dateEpochDay: Long): Long =
         goalDao.insertContribution(GoalContributionEntity(goalId = goalId, amountMinor = amountMinor, dateEpochDay = dateEpochDay, createdAt = System.currentTimeMillis()))
@@ -188,8 +218,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         if (name.isNotBlank()) java.io.File(receiptsDir(context), name).delete()
     }
 
-    fun budgetsFor(profileId: Long): Flow<List<BudgetEntity>> =
-        budgetDao.observeAll(profileId)
+    val budgets: Flow<List<BudgetEntity>> = perLedger { budgetDao.observeAll(it) }
 
     // ---- Settings ----
 
@@ -198,14 +227,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
     }
 
     /** The id of the single ledger row, reusing whatever row already exists on a migrated DB. */
-    private suspend fun ledgerId(): Long {
-        profileDao.observeAll().first().firstOrNull()?.let { return it.id }
-        return LEDGER_PROFILE_ID
-    }
+    private suspend fun ledgerId(): Long = pickLedger(profileDao.observeAll().first())?.id ?: LEDGER_PROFILE_ID
 
     /** Ensures the single ledger row exists, seeding default categories on first run. Idempotent. */
     suspend fun ensureInitialized(currencyCode: String) {
-        val existing = profileDao.observeAll().first().firstOrNull()
+        val existing = pickLedger(profileDao.observeAll().first())
         if (existing != null) {
             if (currencyCode.isNotBlank() && !currencyCode.equals(existing.currencyCode, ignoreCase = true)) {
                 profileDao.update(existing.copy(currencyCode = Currencies.fromCode(currencyCode).code))
@@ -244,8 +270,6 @@ class LedgerRepository(private val db: LedgerDatabase) {
         profileDao.update(profile.copy(currencyCode = Currencies.fromCode(code).code))
     }
 
-    // ---- Profiles ----
-
     private suspend fun seedCategories(profileId: Long) {
         for (row in Seed.DEFAULT_CATEGORIES) {
             categoryDao.insert(
@@ -264,7 +288,6 @@ class LedgerRepository(private val db: LedgerDatabase) {
     // ---- Transactions ----
 
     suspend fun saveTransaction(
-        profileId: Long,
         type: TxType,
         amountMinor: Long,
         dateEpochDay: Long,
@@ -273,6 +296,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         accountId: Long? = null,
         receipt: String = "",
     ): Long {
+        val profileId = ledgerId()
         val category = resolveCategory(profileId, type, categoryId)
         return transactionDao.insert(
             TransactionEntity(
@@ -293,7 +317,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
     // ---- Accounts ----
 
     /** The first active account, creating "Main account" when the ledger has none. */
-    suspend fun defaultAccountId(profileId: Long): Long {
+    private suspend fun defaultAccountId(profileId: Long): Long {
         accountDao.getAll(profileId).firstOrNull { !it.archived }?.let { return it.id }
         val currency = profileDao.getById(profileId)?.currencyCode ?: "USD"
         return accountDao.insert(
@@ -309,7 +333,10 @@ class LedgerRepository(private val db: LedgerDatabase) {
         return defaultAccountId(profileId)
     }
 
-    suspend fun upsertAccount(profileId: Long, id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long, currencyCode: String? = null): Long {
+    suspend fun upsertAccount(id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long, currencyCode: String? = null): Long =
+        upsertAccount(ledgerId(), id, name, type, colorArgb, openingBalanceMinor, currencyCode)
+
+    private suspend fun upsertAccount(profileId: Long, id: Long?, name: String, type: AccountType, colorArgb: Long, openingBalanceMinor: Long, currencyCode: String?): Long {
         val clean = name.trim().ifEmpty { "Account" }
         val existing = id?.let { accountDao.getById(it) }
         return if (existing != null) {
@@ -336,7 +363,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         return true
     }
 
-    suspend fun balances(profileId: Long): Map<Long, Long> = Balances.perAccount(
+    private suspend fun balances(profileId: Long): Map<Long, Long> = Balances.perAccount(
         accountDao.getAll(profileId),
         transactionDao.observeAll(profileId).first().map { it.transaction },
         transferDao.getAll(profileId),
@@ -347,18 +374,18 @@ class LedgerRepository(private val db: LedgerDatabase) {
         if (key.isEmpty()) return defaultAccountId(profileId)
         cache[key]?.let { return it }
         val found = accountDao.getAll(profileId).firstOrNull { it.name.trim().lowercase() == key }?.id
-            ?: upsertAccount(profileId, null, name.trim(), AccountType.OTHER, DEFAULT_ACCOUNT_COLOR, 0)
+            ?: upsertAccount(profileId, null, name.trim(), AccountType.OTHER, DEFAULT_ACCOUNT_COLOR, 0, null)
         cache[key] = found
         return found
     }
 
     // ---- Transfers and adjustments ----
 
-    suspend fun addTransfer(profileId: Long, fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String, toAmountMinor: Long? = null): Long {
+    suspend fun addTransfer(fromId: Long, toId: Long, amountMinor: Long, dateEpochDay: Long, note: String, toAmountMinor: Long? = null): Long {
         require(amountMinor > 0 && fromId != toId) { "A transfer needs two different accounts and a positive amount" }
         return transferDao.insert(
             TransferEntity(
-                profileId = profileId, kind = TransferKind.TRANSFER, fromAccountId = fromId, toAccountId = toId,
+                profileId = ledgerId(), kind = TransferKind.TRANSFER, fromAccountId = fromId, toAccountId = toId,
                 amountMinor = amountMinor, dateEpochDay = dateEpochDay, note = note.trim(), createdAt = System.currentTimeMillis(),
                 toAmountMinor = toAmountMinor,
             ),
@@ -375,7 +402,8 @@ class LedgerRepository(private val db: LedgerDatabase) {
      * "Actual balance is X": records a one-sided adjustment so the account matches reality.
      * Adjustments never count as income or spending. Returns the signed difference.
      */
-    suspend fun reconcile(profileId: Long, accountId: Long, actualMinor: Long, dateEpochDay: Long): Long {
+    suspend fun reconcile(accountId: Long, actualMinor: Long, dateEpochDay: Long): Long {
+        val profileId = ledgerId()
         val current = balances(profileId)[accountId] ?: 0L
         val diff = Balances.adjustmentFor(current, actualMinor)
         if (diff == 0L) return 0L
@@ -412,8 +440,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     // ---- Recurring ----
 
-    suspend fun upsertRecurring(rule: RecurringRuleEntity): Long =
-        if (rule.id == 0L) recurringDao.insert(rule) else { recurringDao.update(rule); rule.id }
+    /** Rules built by the UI carry no ledger id (0); it is filled in here. */
+    suspend fun upsertRecurring(rule: RecurringRuleEntity): Long {
+        val r = if (rule.profileId == 0L) rule.copy(profileId = ledgerId()) else rule
+        return if (r.id == 0L) recurringDao.insert(r) else { recurringDao.update(r); r.id }
+    }
 
     suspend fun deleteRecurring(rule: RecurringRuleEntity) = recurringDao.delete(rule)
 
@@ -486,7 +517,6 @@ class LedgerRepository(private val db: LedgerDatabase) {
     // ---- Categories ----
 
     suspend fun upsertCategory(
-        profileId: Long,
         id: Long?,
         name: String,
         type: TxType,
@@ -494,6 +524,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         colorArgb: Long,
         isSystem: Boolean,
     ): Long {
+        val profileId = ledgerId()
         val clean = name.trim()
         val safeIcon = IconCatalog.byKey(icon).key
         if (id != null && id > 0) {
@@ -518,9 +549,6 @@ class LedgerRepository(private val db: LedgerDatabase) {
             )
         )
     }
-
-    suspend fun categoryNameAvailable(profileId: Long, name: String, type: TxType): Boolean =
-        categoryDao.countByName(profileId, name.trim(), type) == 0
 
     /**
      * Moves every transaction from [fromId] into [intoId] (same type only) and hides [fromId].
@@ -549,8 +577,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
 
     // ---- Budgets ----
 
-    suspend fun upsertBudget(profileId: Long, categoryId: Long, amountMinor: Long): Long {
+    suspend fun upsertBudget(categoryId: Long, amountMinor: Long): Long {
         require(amountMinor > 0) { "Budget amount must be positive" }
+        val profileId = ledgerId()
         val existing = budgetDao.getForCategory(profileId, categoryId)
         val entity = BudgetEntity(
             id = existing?.id ?: 0,
@@ -568,8 +597,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
         }
     }
 
-    suspend fun upsertOverallBudget(profileId: Long, amountMinor: Long): Long {
+    suspend fun upsertOverallBudget(amountMinor: Long): Long {
         require(amountMinor > 0) { "Budget amount must be positive" }
+        val profileId = ledgerId()
         val existing = budgetDao.getOverall(profileId)
         val entity = BudgetEntity(
             id = existing?.id ?: 0,
@@ -587,7 +617,7 @@ class LedgerRepository(private val db: LedgerDatabase) {
         }
     }
 
-    suspend fun deleteOverallBudget(profileId: Long) = budgetDao.deleteOverall(profileId)
+    suspend fun deleteOverallBudget() = budgetDao.deleteOverall(ledgerId())
 
     suspend fun deleteBudget(budgetId: Long) {
         val entity = budgetDao.getById(budgetId) ?: return
@@ -618,8 +648,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
         ImportReport(0, 0, 0, 0, listOf("This file isn't a Ledgerly backup, or it's damaged. Nothing was imported."))
     }
 
-    /** Builds an .xlsx spreadsheet of every transaction in [profileId], matching the MoneyManager layout. */
-    suspend fun exportXlsx(profileId: Long): ByteArray {
+    /** Builds an .xlsx spreadsheet of every transaction in the ledger, matching the MoneyManager layout. */
+    suspend fun exportXlsx(): ByteArray {
+        val profileId = ledgerId()
         val profile = profileDao.getById(profileId) ?: return ByteArray(0)
         val categories = categoryDao.observeAll(profileId).first().associateBy { it.id }
         val transactions = transactionDao.observeAll(profileId).first()
@@ -638,8 +669,9 @@ class LedgerRepository(private val db: LedgerDatabase) {
         return XlsxCodec.encode(rows)
     }
 
-    /** Imports an .xlsx spreadsheet into [profileId], reusing matching categories and creating new ones. */
-    suspend fun importXlsx(profileId: Long, bytes: ByteArray): ImportReport {
+    /** Imports an .xlsx spreadsheet into the ledger, reusing matching categories and creating new ones. */
+    suspend fun importXlsx(bytes: ByteArray): ImportReport {
+        val profileId = ledgerId()
         val parsed = try {
             XlsxCodec.parse(bytes)
         } catch (e: Exception) {
@@ -728,12 +760,13 @@ class LedgerRepository(private val db: LedgerDatabase) {
     }
 
     /**
-     * Imports rows from a mapped CSV / bank statement into [profileId]. Rows with no account name
+     * Imports rows from a mapped CSV / bank statement into the ledger. Rows with no account name
      * go to [targetAccountId]; rows with no category go to "Other" for their type. All or nothing,
      * and rows already in the ledger (same type, amount, day and note) are skipped, so importing
      * the same statement twice adds nothing.
      */
-    suspend fun importCsv(profileId: Long, mapped: com.ledgerly.app.data.export.CsvImport.MappedCsv, targetAccountId: Long?): CsvImportReport {
+    suspend fun importCsv(mapped: com.ledgerly.app.data.export.CsvImport.MappedCsv, targetAccountId: Long?): CsvImportReport {
+        val profileId = ledgerId()
         var added = 0
         var duplicates = 0
         var addedCategories = 0
@@ -868,10 +901,10 @@ class LedgerRepository(private val db: LedgerDatabase) {
         for (b in profile.budgets) {
             if (b.amountMinor <= 0) continue
             if (b.categoryKey.equals(BackupCodec.OVERALL_KEY, ignoreCase = true)) {
-                upsertOverallBudget(ledgerId, b.amountMinor)
+                upsertOverallBudget(b.amountMinor)
             } else {
                 val categoryId = idByKey[b.categoryKey] ?: continue
-                upsertBudget(ledgerId, categoryId, b.amountMinor)
+                upsertBudget(categoryId, b.amountMinor)
             }
             addedBudgets++
         }

@@ -213,7 +213,7 @@ private fun DebtEditorSheet(currency: CurrencyInfo, onSave: (DebtEntity) -> Unit
                 val a = amount ?: return@PrimaryButton
                 onSave(
                     DebtEntity(
-                        profileId = 0, person = person.trim(), direction = if (lent) DebtDirection.LENT else DebtDirection.BORROWED,
+                        person = person.trim(), direction = if (lent) DebtDirection.LENT else DebtDirection.BORROWED,
                         amountMinor = a, dateEpochDay = date.toEpochDay(), dueEpochDay = due?.toEpochDay(), note = note.trim(),
                         createdAt = System.currentTimeMillis(),
                     ),

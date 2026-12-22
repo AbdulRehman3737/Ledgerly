@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerly.app.data.db.CategoryEntity
-import com.ledgerly.app.data.db.ProfileEntity
 import com.ledgerly.app.domain.icons.IconCatalog
 import com.ledgerly.app.domain.icons.IconDef
 import com.ledgerly.app.domain.model.TxType

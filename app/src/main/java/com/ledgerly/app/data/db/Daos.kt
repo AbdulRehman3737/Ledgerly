@@ -10,28 +10,20 @@ import androidx.room.Update
 import com.ledgerly.app.domain.model.TxType
 import kotlinx.coroutines.flow.Flow
 
+/** The single ledger row (see [ProfileEntity]); only [com.ledgerly.app.data.repository.LedgerRepository] uses this. */
 @Dao
 interface ProfileDao {
     @Query("SELECT * FROM profiles ORDER BY createdAt ASC")
     fun observeAll(): Flow<List<ProfileEntity>>
 
     @Query("SELECT * FROM profiles WHERE id = :id")
-    fun observeById(id: Long): Flow<ProfileEntity?>
-
-    @Query("SELECT * FROM profiles WHERE id = :id")
     suspend fun getById(id: Long): ProfileEntity?
-
-    @Query("SELECT COUNT(*) FROM profiles")
-    suspend fun count(): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(profile: ProfileEntity): Long
 
     @Update
     suspend fun update(profile: ProfileEntity)
-
-    @Delete
-    suspend fun delete(profile: ProfileEntity)
 }
 
 @Dao

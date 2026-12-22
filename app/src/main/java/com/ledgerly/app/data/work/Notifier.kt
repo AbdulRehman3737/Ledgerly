@@ -97,13 +97,13 @@ object Notifier {
      */
     suspend fun checkBudgets(context: Context, repo: LedgerRepository) {
         if (repo.settingNow(KEY_BUDGET_ALERTS) != "1") return
-        val profile = repo.profiles.first().firstOrNull() ?: return
+        val ledger = repo.ledger.first() ?: return
         val month = YearMonth.now()
         val period = Period(month.atDay(1), month.atEndOfMonth())
-        val txs = repo.transactionsFor(profile.id).first()
-        val categories = repo.categoriesAll(profile.id).first().associateBy { it.id }
-        val currency = Currencies.resolve(profile.currencyCode)
-        for (b in repo.budgetsFor(profile.id).first()) {
+        val txs = repo.transactions.first()
+        val categories = repo.categoriesAll.first().associateBy { it.id }
+        val currency = Currencies.resolve(ledger.currencyCode)
+        for (b in repo.budgets.first()) {
             if (b.amountMinor <= 0) continue
             val spent = if (b.categoryId == null) Statistics.expense(txs, period) else Statistics.spentForCategory(txs, b.categoryId, period)
             val pct = spent * 100 / b.amountMinor
@@ -128,9 +128,9 @@ object Notifier {
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repo = (applicationContext as LedgerlyApp).container.repository
-        val profile = repo.profiles.first().firstOrNull() ?: return Result.success()
+        if (repo.ledger.first() == null) return Result.success()
         val today = LocalDate.now().toEpochDay()
-        val loggedToday = repo.transactionsFor(profile.id).first().any { it.transaction.dateEpochDay == today }
+        val loggedToday = repo.transactions.first().any { it.transaction.dateEpochDay == today }
         if (!loggedToday) {
             Notifier.post(applicationContext, Notifier.CHANNEL_REMINDERS, 1, "Anything to log today?", "Tap to add an expense in a few seconds.", add = true)
         }

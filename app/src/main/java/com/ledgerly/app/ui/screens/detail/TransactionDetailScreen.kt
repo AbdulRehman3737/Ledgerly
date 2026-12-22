@@ -154,7 +154,7 @@ fun TransactionDetailScreen(
                     val next = com.ledgerly.app.domain.time.Recurrence.next(start.toEpochDay(), start.toEpochDay(), com.ledgerly.app.data.db.Frequency.MONTHLY)
                     vm.upsertRecurring(
                         com.ledgerly.app.data.db.RecurringRuleEntity(
-                            profileId = 0, accountId = tx.transaction.accountId, categoryId = tx.transaction.categoryId,
+                            accountId = tx.transaction.accountId, categoryId = tx.transaction.categoryId,
                             type = tx.transaction.type, amountMinor = tx.transaction.amountMinor, note = tx.transaction.note,
                             frequency = com.ledgerly.app.data.db.Frequency.MONTHLY, startEpochDay = start.toEpochDay(),
                             nextDueEpochDay = next, endEpochDay = null, createdAt = System.currentTimeMillis(),

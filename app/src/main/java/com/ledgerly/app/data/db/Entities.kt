@@ -8,6 +8,12 @@ import androidx.room.PrimaryKey
 import com.ledgerly.app.domain.model.BudgetPeriod
 import com.ledgerly.app.domain.model.TxType
 
+/**
+ * The single ledger row. Ledgerly keeps one ledger; this row stores its base currency (name, icon
+ * and colour are legacy and unused in the UI). Every other table points at it through a
+ * `profileId` column. The table and column names are kept as-is so no migration is needed and
+ * backups stay compatible; callers never see the id (see LedgerRepository).
+ */
 @Entity(tableName = "profiles", indices = [Index(value = ["name"], unique = true)])
 data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -174,7 +180,7 @@ enum class Frequency { DAILY, WEEKLY, MONTHLY, YEARLY }
 )
 data class RecurringRuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val profileId: Long,
+    val profileId: Long = 0, // set by LedgerRepository on insert
     val accountId: Long,
     val categoryId: Long,
     val type: TxType,
@@ -198,7 +204,7 @@ enum class DebtDirection { LENT, BORROWED }
 )
 data class DebtEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val profileId: Long,
+    val profileId: Long = 0, // set by LedgerRepository on insert
     val person: String,
     val direction: DebtDirection,
     val amountMinor: Long,
@@ -228,7 +234,7 @@ data class DebtPaymentEntity(
 )
 data class GoalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val profileId: Long,
+    val profileId: Long = 0, // set by LedgerRepository on insert
     val name: String,
     val icon: String,
     val colorArgb: Long,

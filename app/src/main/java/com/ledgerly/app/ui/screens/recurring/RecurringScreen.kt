@@ -251,7 +251,7 @@ private fun RuleEditorSheet(
                     val a = amount ?: return@PrimaryButton
                     val startDay = start.toEpochDay()
                     val base = initial ?: RecurringRuleEntity(
-                        profileId = 0, accountId = accountId, categoryId = categoryId, type = type, amountMinor = a, note = note.trim(),
+                        accountId = accountId, categoryId = categoryId, type = type, amountMinor = a, note = note.trim(),
                         frequency = frequency, startEpochDay = startDay, nextDueEpochDay = startDay, endEpochDay = null, createdAt = System.currentTimeMillis(),
                     )
                     val scheduleChanged = initial == null || initial.startEpochDay != startDay || initial.frequency != frequency
