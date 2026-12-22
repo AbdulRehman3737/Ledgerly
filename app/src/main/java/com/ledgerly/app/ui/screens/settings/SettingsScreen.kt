@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -116,7 +118,7 @@ fun SettingsScreen(
     var pickReminder by remember { mutableStateOf(false) }
     var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) afterPermission?.invoke() else toast("Notifications are off for Ledgerly in system settings.")
+        if (granted) afterPermission?.invoke() else toast(context.getString(R.string.settings_notifications_off))
         afterPermission = null
     }
     fun withNotifications(action: () -> Unit) {
@@ -145,8 +147,8 @@ fun SettingsScreen(
     suspend fun restore(raw: String) {
         val report = vm.importJson(raw)
         toast(
-            if (report.isSuccess) "Restored ${report.addedTransactions} transactions, ${report.addedCategories} new categories, ${report.addedBudgets} budgets"
-            else report.warnings.firstOrNull() ?: "Nothing was imported.",
+            if (report.isSuccess) context.getString(R.string.settings_restored, report.addedTransactions, report.addedCategories, report.addedBudgets)
+            else report.warnings.firstOrNull() ?: context.getString(R.string.common_nothing_imported),
         )
     }
 
@@ -159,14 +161,14 @@ fun SettingsScreen(
                 val payload = vm.exportJson(passphrase)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)); true } ?: false
             }.getOrDefault(false)
-            toast(if (ok) (if (passphrase != null) "Encrypted backup saved. Keep the passphrase somewhere safe." else "Backup saved") else "Couldn't save the backup. Try another folder.")
+            toast(if (ok) (if (passphrase != null) context.getString(R.string.settings_backup_saved_encrypted) else context.getString(R.string.settings_backup_saved)) else context.getString(R.string.settings_backup_save_failed))
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
-            if (raw.isEmpty()) return@launch toast("That file couldn't be read.")
+            if (raw.isEmpty()) return@launch toast(context.getString(R.string.settings_file_unreadable))
             if (vm.isEncryptedBackup(raw)) {
                 unlockError = null
                 lockedBackup = raw
@@ -182,18 +184,18 @@ fun SettingsScreen(
         scope.launch {
             val data = vm.exportXlsx()
             val ok = data.isNotEmpty() && runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(data); true } ?: false }.getOrDefault(false)
-            toast(if (ok) "Spreadsheet saved" else "Couldn't save the spreadsheet.")
+            toast(if (ok) context.getString(R.string.settings_spreadsheet_saved) else context.getString(R.string.settings_spreadsheet_save_failed))
         }
     }
     val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (bytes == null || bytes.isEmpty()) return@launch toast("That file couldn't be read.")
+            if (bytes == null || bytes.isEmpty()) return@launch toast(context.getString(R.string.settings_file_unreadable))
             val report = vm.importXlsx(bytes)
             toast(
-                if (report.isSuccess) "Imported ${report.addedTransactions} transactions and ${report.addedCategories} categories"
-                else report.warnings.firstOrNull() ?: "Nothing was imported.",
+                if (report.isSuccess) context.getString(R.string.settings_imported_xlsx, report.addedTransactions, report.addedCategories)
+                else report.warnings.firstOrNull() ?: context.getString(R.string.common_nothing_imported),
             )
         }
     }
@@ -214,8 +216,8 @@ fun SettingsScreen(
                 }.getOrNull()
             }
             when {
-                table == null -> toast("That file couldn’t be read.")
-                table.columnCount < 2 || table.dataRows.isEmpty() -> toast("That doesn’t look like a statement. Export it from your bank as CSV and try again.")
+                table == null -> toast(context.getString(R.string.settings_csv_file_unreadable))
+                table.columnCount < 2 || table.dataRows.isEmpty() -> toast(context.getString(R.string.settings_csv_not_statement))
                 else -> csvTable = table
             }
         }
@@ -232,135 +234,135 @@ fun SettingsScreen(
         scope.launch {
             vm.setBackupFolder(uri.toString()).join()
             val outcome = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
-            toast(backupMessage(outcome, first = true))
+            toast(backupMessage(context, outcome, first = true))
         }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
                 Spacer(Modifier.width(14.dp))
             }
-            Text("Settings", style = MaterialTheme.typography.displaySmall, color = c.ink)
+            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.displaySmall, color = c.ink)
         }
 
-        Group("Ledgerly Pro") {
+        Group(stringResource(R.string.common_ledgerly_pro)) {
             SettingRow(
                 R.drawable.ph_sparkle_duotone,
-                if (isPro) "Pro is unlocked" else "Unlock Ledgerly Pro" + (proPrice?.let { " · $it" } ?: ""),
-                if (isPro) "Thank you for supporting an app with no ads and no tracking"
-                else "Widgets, currencies, receipts, debts and goals, recaps, daily backup. One-time purchase.",
+                if (isPro) stringResource(R.string.settings_pro_unlocked) else proPrice?.let { stringResource(R.string.settings_pro_unlock_price, it) } ?: stringResource(R.string.settings_pro_unlock),
+                if (isPro) stringResource(R.string.settings_pro_thanks)
+                else stringResource(R.string.settings_pro_pitch),
             ) { onNavigate("pro") }
         }
-        Group("General") {
-            SettingRow(R.drawable.ph_currency_circle_dollar_regular, "Currency and format", formatPreview(currency)) { sheet = "currency" }
+        Group(stringResource(R.string.settings_group_general)) {
+            SettingRow(R.drawable.ph_currency_circle_dollar_regular, stringResource(R.string.settings_currency_format), formatPreview(currency)) { sheet = "currency" }
             LedgerRule(startInset = 56.dp)
             val hasForeign = accounts.any { !it.currencyCode.equals(currency.code, ignoreCase = true) }
-            SettingRow(R.drawable.ph_globe_regular, "Exchange rates", if (isPro || hasForeign) "For accounts in other currencies" else "For accounts in other currencies · Pro") {
+            SettingRow(R.drawable.ph_globe_regular, stringResource(R.string.settings_exchange_rates), if (isPro || hasForeign) stringResource(R.string.settings_exchange_rates_sub) else stringResource(R.string.settings_exchange_rates_sub_pro)) {
                 // Rates for accounts that already use another currency always stay editable.
                 if (hasForeign) sheet = "rates" else gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.CURRENCIES) { sheet = "rates" }
             }
             LedgerRule(startInset = 56.dp)
             SettingRow(
-                R.drawable.ph_circle_half_regular, "Appearance",
-                when (themeMode) { ThemeMode.SYSTEM -> "Match the system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
+                R.drawable.ph_circle_half_regular, stringResource(R.string.settings_appearance),
+                when (themeMode) { ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_match_system); ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light); ThemeMode.DARK -> stringResource(R.string.settings_theme_dark) },
             ) { sheet = "appearance" }
         }
-        Group("Money") {
-            SettingRow(R.drawable.ph_wallet_regular, "Accounts", "${accounts.count { !it.archived }} active · balances, transfers, adjustments") { onNavigate("accounts") }
+        Group(stringResource(R.string.settings_group_money)) {
+            SettingRow(R.drawable.ph_wallet_regular, stringResource(R.string.settings_accounts), accounts.count { !it.archived }.let { pluralStringResource(R.plurals.settings_accounts_sub, it, it) }) { onNavigate("accounts") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_repeat_regular, "Recurring", if (recurring.isEmpty()) "Rent, bills, salary — logged automatically" else "${recurring.count { it.active }} active") { onNavigate("recurring") }
+            SettingRow(R.drawable.ph_repeat_regular, stringResource(R.string.common_recurring), if (recurring.isEmpty()) stringResource(R.string.settings_recurring_empty) else recurring.count { it.active }.let { pluralStringResource(R.plurals.settings_active_count, it, it) }) { onNavigate("recurring") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_hand_coins_duotone, "Debts", "Money you lent or borrowed" + if (isPro) "" else " · Pro") { onNavigate("debts") }
+            SettingRow(R.drawable.ph_hand_coins_duotone, stringResource(R.string.common_debts), if (isPro) stringResource(R.string.settings_debts_sub) else stringResource(R.string.settings_debts_sub_pro)) { onNavigate("debts") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_piggy_bank_regular, "Goals", "Save towards something" + if (isPro) "" else " · Pro") { onNavigate("goals") }
+            SettingRow(R.drawable.ph_piggy_bank_regular, stringResource(R.string.common_goals), if (isPro) stringResource(R.string.settings_goals_sub) else stringResource(R.string.settings_goals_sub_pro)) { onNavigate("goals") }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_tag_regular, "Categories", "${categoriesAll.count { !it.archived }} in use · ${categoriesAll.count { it.archived }} hidden") { sheet = "categories" }
+            SettingRow(R.drawable.ph_tag_regular, stringResource(R.string.common_categories), stringResource(R.string.settings_categories_sub, categoriesAll.count { !it.archived }, categoriesAll.count { it.archived })) { sheet = "categories" }
         }
-        Group("Notifications") {
-            ToggleRow(R.drawable.ph_bell_regular, "Daily reminder", reminderTime?.let { "At $it, only if you haven't logged anything" } ?: "A gentle nudge to log the day", reminderTime != null) { on ->
+        Group(stringResource(R.string.settings_group_notifications)) {
+            ToggleRow(R.drawable.ph_bell_regular, stringResource(R.string.settings_daily_reminder), reminderTime?.let { stringResource(R.string.settings_daily_reminder_at, it) } ?: stringResource(R.string.settings_daily_reminder_off), reminderTime != null) { on ->
                 if (on) withNotifications { pickReminder = true } else vm.setReminderTime(null)
             }
             LedgerRule(startInset = 56.dp)
-            ToggleRow(R.drawable.ph_warning_regular, "Budget alerts", "When a budget reaches 80% and 100%", budgetAlerts) { on ->
+            ToggleRow(R.drawable.ph_warning_regular, stringResource(R.string.settings_budget_alerts), stringResource(R.string.settings_budget_alerts_sub), budgetAlerts) { on ->
                 if (on) withNotifications { vm.setBudgetAlerts(true) } else vm.setBudgetAlerts(false)
             }
         }
-        Group("Security") {
-            ToggleRow(R.drawable.ph_lock_simple_regular, "App lock", "Fingerprint, face or screen lock to open Ledgerly", appLock) { vm.setAppLock(it) }
+        Group(stringResource(R.string.settings_group_security)) {
+            ToggleRow(R.drawable.ph_lock_simple_regular, stringResource(R.string.settings_app_lock), stringResource(R.string.settings_app_lock_sub), appLock) { vm.setAppLock(it) }
             LedgerRule(startInset = 56.dp)
-            ToggleRow(R.drawable.ph_eye_slash_regular, "Hide in recent apps", "Blank the preview and block screenshots", secureScreen) { vm.setSecureScreen(it) }
+            ToggleRow(R.drawable.ph_eye_slash_regular, stringResource(R.string.settings_hide_recents), stringResource(R.string.settings_hide_recents_sub), secureScreen) { vm.setSecureScreen(it) }
         }
-        Group("Automatic backup") {
+        Group(stringResource(R.string.settings_group_auto_backup)) {
             val pro = com.ledgerly.app.ui.screens.pro.ProFeature.AUTO_BACKUP
             SettingRow(
                 R.drawable.ph_cloud_duotone,
                 when {
-                    backupFolder == null -> "Choose a backup folder" + if (isPro) "" else " · Pro"
-                    !isPro -> "Daily backup is paused"
-                    else -> "Daily backup is on"
+                    backupFolder == null -> if (isPro) stringResource(R.string.settings_choose_backup_folder) else stringResource(R.string.settings_choose_backup_folder_pro)
+                    !isPro -> stringResource(R.string.settings_daily_backup_paused)
+                    else -> stringResource(R.string.settings_daily_backup_on)
                 },
                 when {
-                    backupFolder != null && !isPro -> "Daily backup is part of Ledgerly Pro. Files already saved stay in your folder."
-                    else -> lastBackupAt?.let { "Last saved " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) }
-                        ?: "Pick a folder (e.g. one synced to Drive) and we'll keep the last 7 days"
+                    backupFolder != null && !isPro -> stringResource(R.string.settings_daily_backup_pro_only)
+                    else -> lastBackupAt?.let { stringResource(R.string.settings_last_saved, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it))) }
+                        ?: stringResource(R.string.settings_pick_folder)
                 },
             ) { gate.require(pro) { folderLauncher.launch(null) } }
             if (backupFolder != null && isPro) {
                 LedgerRule(startInset = 56.dp)
                 ToggleRow(
                     R.drawable.ph_lock_simple_regular,
-                    "Encrypt daily backups",
-                    if (autoEncrypted) "On: files need your passphrase to restore. It can't be recovered if lost."
-                    else "Off: daily files are plain JSON. Anyone who can open the folder can read them.",
+                    stringResource(R.string.settings_encrypt_daily),
+                    if (autoEncrypted) stringResource(R.string.settings_encrypt_daily_on)
+                    else stringResource(R.string.settings_encrypt_daily_off),
                     autoEncrypted,
                 ) { on ->
                     if (on) askAutoPassphrase = true
-                    else scope.launch { vm.setAutoBackupPassphrase(null); toast("Daily backups will be saved as plain JSON.") }
+                    else scope.launch { vm.setAutoBackupPassphrase(null); toast(context.getString(R.string.settings_daily_plain)) }
                 }
                 LedgerRule(startInset = 56.dp)
-                SettingRow(R.drawable.ph_download_simple_regular, "Back up now", "Save a copy to your folder") {
+                SettingRow(R.drawable.ph_download_simple_regular, stringResource(R.string.settings_back_up_now), stringResource(R.string.settings_back_up_now_sub)) {
                     scope.launch {
                         val outcome = com.ledgerly.app.data.work.AutoBackupWorker.runBackup(context, (context.applicationContext as com.ledgerly.app.LedgerlyApp).container.repository)
-                        toast(backupMessage(outcome, first = false))
+                        toast(backupMessage(context, outcome, first = false))
                     }
                 }
             }
             if (backupFolder != null) {
                 LedgerRule(startInset = 56.dp)
-                SettingRow(R.drawable.ph_x_regular, "Turn off daily backup", "Existing backup files stay where they are") { vm.setBackupFolder(null) }
+                SettingRow(R.drawable.ph_x_regular, stringResource(R.string.settings_turn_off_backup), stringResource(R.string.settings_turn_off_backup_sub)) { vm.setBackupFolder(null) }
             }
         }
-        Group("Data") {
-            SettingRow(R.drawable.ph_file_xls_regular, "Import from Money Manager", "Bring in an .xlsx export") {
+        Group(stringResource(R.string.settings_group_data)) {
+            SettingRow(R.drawable.ph_file_xls_regular, stringResource(R.string.settings_import_mm), stringResource(R.string.settings_import_mm_sub)) {
                 xlsxImportLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_file_text_regular, "Import CSV / bank statement", "Choose which column is which, then import") {
+            SettingRow(R.drawable.ph_file_text_regular, stringResource(R.string.settings_import_csv), stringResource(R.string.settings_import_csv_sub)) {
                 csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_export_regular, "Export spreadsheet", "Every transaction as .xlsx") {
+            SettingRow(R.drawable.ph_export_regular, stringResource(R.string.settings_export_xlsx), stringResource(R.string.settings_export_xlsx_sub)) {
                 xlsxExportLauncher.launch("Ledgerly_${java.time.LocalDate.now()}.xlsx")
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_download_simple_regular, "Back up", "Save everything to a .json file, optionally encrypted") {
+            SettingRow(R.drawable.ph_download_simple_regular, stringResource(R.string.settings_back_up), stringResource(R.string.settings_back_up_sub)) {
                 askExportPassphrase = true
             }
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_upload_simple_regular, "Restore", "Merge a backup (plain or encrypted) into this ledger") {
+            SettingRow(R.drawable.ph_upload_simple_regular, stringResource(R.string.settings_restore), stringResource(R.string.settings_restore_sub)) {
                 importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             }
         }
-        Group("About") {
-            SettingRow(R.drawable.ph_shield_check_regular, "Private by design", "No account, no ads, no tracking. Your ledger stays on this phone unless you export it.") {}
+        Group(stringResource(R.string.settings_group_about)) {
+            SettingRow(R.drawable.ph_shield_check_regular, stringResource(R.string.settings_private), stringResource(R.string.settings_private_sub)) {}
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_info_regular, "Ledgerly ${BuildConfig.VERSION_NAME}", "Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)") {}
+            SettingRow(R.drawable.ph_info_regular, stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), stringResource(R.string.settings_credits)) {}
         }
 
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 32.dp)) {
-            SectionHeader("Danger zone", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+            SectionHeader(stringResource(R.string.settings_danger_zone), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
             Row(
                 Modifier.fillMaxWidth().ledgerCard().clickable(role = Role.Button) { wipe = true }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -368,8 +370,8 @@ fun SettingsScreen(
                 Icon(ImageVector.vectorResource(R.drawable.ph_trash_regular), null, tint = c.expense, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Erase all data", style = MaterialTheme.typography.titleSmall, color = c.expense)
-                    Text("Deletes every transaction, category and budget.", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                    Text(stringResource(R.string.settings_erase_all), style = MaterialTheme.typography.titleSmall, color = c.expense)
+                    Text(stringResource(R.string.settings_erase_all_sub), style = MaterialTheme.typography.bodySmall, color = c.meta)
                 }
             }
         }
@@ -386,10 +388,10 @@ fun SettingsScreen(
         )
         "appearance" -> LedgerSheet(onDismiss = { sheet = null }) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-                Text("Appearance", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.headlineMedium, color = c.ink)
                 Spacer(Modifier.height(14.dp))
                 SegmentedControl(
-                    options = listOf("System", "Light", "Dark"),
+                    options = listOf(stringResource(R.string.settings_theme_system), stringResource(R.string.settings_theme_light), stringResource(R.string.settings_theme_dark)),
                     selectedIndex = themeMode.ordinal,
                     onSelect = { vm.setTheme(ThemeMode.entries[it]) },
                 )
@@ -413,15 +415,15 @@ fun SettingsScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pickReminder = false },
             containerColor = c.card,
-            title = { Text("Remind me at", style = MaterialTheme.typography.headlineMedium, color = c.ink) },
+            title = { Text(stringResource(R.string.settings_remind_me_at), style = MaterialTheme.typography.headlineMedium, color = c.ink) },
             text = { androidx.compose.material3.TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.setReminderTime("%02d:%02d".format(state.hour, state.minute))
                     pickReminder = false
-                }) { Text("Set", color = c.ink) }
+                }) { Text(stringResource(R.string.settings_set), color = c.ink) }
             },
-            dismissButton = { TextButton(onClick = { pickReminder = false }) { Text("Cancel", color = c.secondary) } },
+            dismissButton = { TextButton(onClick = { pickReminder = false }) { Text(stringResource(R.string.common_cancel), color = c.secondary) } },
         )
     }
 
@@ -477,7 +479,7 @@ fun SettingsScreen(
                     val ok = vm.setAutoBackupPassphrase(pass)
                     saving = false
                     askAutoPassphrase = false
-                    toast(if (ok) "Daily backups are now encrypted. Restoring them needs this passphrase." else "Couldn't set up encryption on this device.")
+                    toast(if (ok) context.getString(R.string.settings_daily_encrypted) else context.getString(R.string.settings_encryption_failed))
                 }
             },
             onDismiss = { askAutoPassphrase = false },
@@ -501,11 +503,11 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     return out.toByteArray()
 }
 
-private fun backupMessage(outcome: com.ledgerly.app.data.work.AutoBackupWorker.Outcome, first: Boolean): String = when (outcome) {
-    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SAVED -> if (first) "Backed up. Ledgerly will save a copy here every day." else "Backup saved"
-    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SKIPPED -> "Daily backup is part of Ledgerly Pro."
-    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.WRITE_FAILED -> if (first) "Couldn't write to that folder. Pick another one." else "Couldn't write to the folder. Choose it again."
-    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.KEY_UNAVAILABLE -> "The encryption key is gone (screen lock reset?). Turn encryption off and on again to set the passphrase."
+private fun backupMessage(context: android.content.Context, outcome: com.ledgerly.app.data.work.AutoBackupWorker.Outcome, first: Boolean): String = when (outcome) {
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SAVED -> context.getString(if (first) R.string.settings_backup_first_saved else R.string.settings_backup_saved)
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.SKIPPED -> context.getString(R.string.settings_backup_pro_only)
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.WRITE_FAILED -> context.getString(if (first) R.string.settings_backup_write_failed_first else R.string.settings_backup_write_failed)
+    com.ledgerly.app.data.work.AutoBackupWorker.Outcome.KEY_UNAVAILABLE -> context.getString(R.string.settings_backup_key_gone)
 }
 
 @Composable
@@ -565,10 +567,10 @@ private fun EraseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.card,
-        title = { Text("Erase everything?", style = MaterialTheme.typography.headlineMedium, color = c.ink) },
+        title = { Text(stringResource(R.string.settings_erase_title), style = MaterialTheme.typography.headlineMedium, color = c.ink) },
         text = {
             Column {
-                Text("This can't be undone. Back up first if you might want this data again. Type ERASE to confirm.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+                Text(stringResource(R.string.settings_erase_body), style = MaterialTheme.typography.bodyMedium, color = c.secondary)
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (typed.isEmpty()) Text("ERASE", style = MaterialTheme.typography.bodyLarge, color = c.meta)
@@ -582,14 +584,15 @@ private fun EraseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, enabled = ready) { Text("Erase", color = if (ready) c.expense else c.meta) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.secondary) } },
+        confirmButton = { TextButton(onClick = onConfirm, enabled = ready) { Text(stringResource(R.string.settings_erase), color = if (ready) c.expense else c.meta) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = c.secondary) } },
     )
 }
 
 @Composable
 private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity>, onDismiss: () -> Unit, toast: (String) -> Unit) {
     val c = LedgerTheme.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -603,18 +606,18 @@ private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Categories", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.common_categories), style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
                 Text(
-                    "New",
+                    stringResource(R.string.settings_new),
                     style = MaterialTheme.typography.labelLarge,
                     color = c.ink,
                     modifier = Modifier.clip(CircleShape).background(c.fill).clickable { creating = true }.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
             Spacer(Modifier.height(12.dp))
-            SegmentedControl(listOf("Expenses", "Income"), tab, { tab = it })
+            SegmentedControl(listOf(stringResource(R.string.common_expenses), stringResource(R.string.common_income)), tab, { tab = it })
             Spacer(Modifier.height(10.dp))
-            SearchField(query, { query = it }, "Search categories")
+            SearchField(query, { query = it }, stringResource(R.string.settings_search_categories))
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 items(shown, key = { it.id }) { cat ->
@@ -626,21 +629,21 @@ private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(cat.name, style = MaterialTheme.typography.titleSmall, color = if (cat.archived) c.meta else c.ink)
-                            if (cat.archived) Text("Hidden", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                            if (cat.archived) Text(stringResource(R.string.settings_hidden), style = MaterialTheme.typography.bodySmall, color = c.meta)
                         }
                         Text(
-                            "Merge",
+                            stringResource(R.string.settings_merge),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.secondary,
                             modifier = Modifier.clip(CircleShape).clickable { merging = cat }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                         Box(
-                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = if (cat.archived) "Show" else "Hide") { vm.setCategoryArchived(cat.id, !cat.archived) },
+                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = if (cat.archived) stringResource(R.string.settings_show) else stringResource(R.string.settings_hide)) { vm.setCategoryArchived(cat.id, !cat.archived) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 ImageVector.vectorResource(if (cat.archived) R.drawable.ph_eye_regular else R.drawable.ph_eye_slash_regular),
-                                if (cat.archived) "Show ${cat.name}" else "Hide ${cat.name}",
+                                if (cat.archived) stringResource(R.string.settings_show_category, cat.name) else stringResource(R.string.settings_hide_category, cat.name),
                                 tint = c.secondary,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -649,7 +652,7 @@ private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity
                 }
             }
             Text(
-                "Hidden categories keep their past transactions but disappear from new entries and budgets.",
+                stringResource(R.string.settings_hidden_categories_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.meta,
                 modifier = Modifier.padding(top = 8.dp),
@@ -668,8 +671,8 @@ private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity
     merging?.let { from ->
         LedgerSheet(onDismiss = { merging = null }) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
-                Text("Merge ${from.name} into…", style = MaterialTheme.typography.headlineMedium, color = c.ink)
-                Text("Its transactions move to the category you pick, and ${from.name} is hidden. Amounts don't change.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+                Text(stringResource(R.string.settings_merge_title, from.name), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Text(stringResource(R.string.settings_merge_body, from.name), style = MaterialTheme.typography.bodyMedium, color = c.secondary)
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(categories.filter { it.type == from.type && it.id != from.id && !it.archived }, key = { it.id }) { into ->
@@ -677,7 +680,7 @@ private fun CategoriesSheet(vm: LedgerViewModel, categories: List<CategoryEntity
                             Modifier.fillMaxWidth().clip(LedgerShapes.Small).clickable {
                                 scope.launch {
                                     val moved = vm.mergeCategory(from.id, into.id)
-                                    toast("Moved $moved transactions into ${into.name}")
+                                    toast(context.resources.getQuantityString(R.plurals.settings_merge_moved, moved, moved, into.name))
                                     merging = null
                                 }
                             }.padding(vertical = 8.dp, horizontal = 4.dp),
@@ -709,16 +712,17 @@ private fun CategoryFormSheet(
     var color by rememberSaveable { mutableStateOf(editing?.colorArgb?.let { Palette.color(it) } ?: Palette.CATEGORY_COLORS.first()) }
     var iconQuery by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val nameRequired = stringResource(R.string.settings_name_required)
 
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
-            Text(if (editing == null) "New category" else "Edit category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(if (editing == null) stringResource(R.string.settings_new_category) else stringResource(R.string.settings_edit_category), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryTile(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(IconCatalog.byKey(icon).res), categoryColor(color), size = 52.dp, iconSize = 26.dp)
                 Spacer(Modifier.width(14.dp))
                 Box(Modifier.weight(1f).height(52.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) Text("Name, e.g. Dining out", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                    if (name.isEmpty()) Text(stringResource(R.string.settings_category_name_hint), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
                     BasicTextField(
                         value = name,
                         onValueChange = {
@@ -737,10 +741,10 @@ private fun CategoryFormSheet(
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.expense, modifier = Modifier.padding(top = 6.dp)) }
             if (editing == null) {
                 Spacer(Modifier.height(12.dp))
-                SegmentedControl(listOf("Expense", "Income"), if (type == TxType.EXPENSE) 0 else 1, { type = if (it == 0) TxType.EXPENSE else TxType.INCOME })
+                SegmentedControl(listOf(stringResource(R.string.common_expense), stringResource(R.string.common_income)), if (type == TxType.EXPENSE) 0 else 1, { type = if (it == 0) TxType.EXPENSE else TxType.INCOME })
             }
             Spacer(Modifier.height(16.dp))
-            Text("Color", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text(stringResource(R.string.settings_color), style = MaterialTheme.typography.titleMedium, color = c.ink)
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Palette.CATEGORY_COLORS.chunked(8).forEach { row ->
@@ -748,9 +752,9 @@ private fun CategoryFormSheet(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text("Icon", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text(stringResource(R.string.settings_icon), style = MaterialTheme.typography.titleMedium, color = c.ink)
             Spacer(Modifier.height(8.dp))
-            SearchField(iconQuery, { iconQuery = it }, "Search icons")
+            SearchField(iconQuery, { iconQuery = it }, stringResource(R.string.settings_search_icons))
             Spacer(Modifier.height(10.dp))
             IconChoiceGrid(
                 icons = IconCatalog.ALL.filter { iconQuery.isBlank() || it.label.contains(iconQuery.trim(), ignoreCase = true) || it.key.contains(iconQuery.trim(), ignoreCase = true) },
@@ -758,9 +762,9 @@ private fun CategoryFormSheet(
                 onSelect = { icon = it; iconTouched = true },
             )
             Spacer(Modifier.height(16.dp))
-            PrimaryButton(if (editing == null) "Create category" else "Save changes", {
+            PrimaryButton(if (editing == null) stringResource(R.string.settings_create_category) else stringResource(R.string.common_save_changes), {
                 val cleaned = name.trim()
-                if (cleaned.isEmpty()) error = "Give it a name" else onSave(editing?.id, cleaned, type, icon, color)
+                if (cleaned.isEmpty()) error = nameRequired else onSave(editing?.id, cleaned, type, icon, color)
             })
         }
     }

@@ -22,9 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.ledgerly.app.R
 import com.ledgerly.app.ui.components.LedgerShapes
 import com.ledgerly.app.ui.theme.LedgerTheme
 
@@ -53,8 +56,8 @@ fun PassphraseDialog(
     val problem = when {
         mode == PassphraseMode.UNLOCK -> if (first.isEmpty()) "" else null
         mode == PassphraseMode.EXPORT && first.isEmpty() && second.isEmpty() -> null
-        first.length < MIN_PASSPHRASE -> if (first.isEmpty()) "" else "Use at least $MIN_PASSPHRASE characters"
-        first != second -> if (second.isEmpty()) "" else "The two passphrases don't match"
+        first.length < MIN_PASSPHRASE -> if (first.isEmpty()) "" else pluralStringResource(R.plurals.passphrase_min_length, MIN_PASSPHRASE, MIN_PASSPHRASE)
+        first != second -> if (second.isEmpty()) "" else stringResource(R.string.passphrase_mismatch)
         else -> null
     }
     AlertDialog(
@@ -63,9 +66,9 @@ fun PassphraseDialog(
         title = {
             Text(
                 when (mode) {
-                    PassphraseMode.EXPORT -> "Protect this backup?"
-                    PassphraseMode.AUTO_BACKUP -> "Encrypt daily backups"
-                    PassphraseMode.UNLOCK -> "This backup is encrypted"
+                    PassphraseMode.EXPORT -> stringResource(R.string.passphrase_export_title)
+                    PassphraseMode.AUTO_BACKUP -> stringResource(R.string.passphrase_auto_title)
+                    PassphraseMode.UNLOCK -> stringResource(R.string.passphrase_unlock_title)
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 color = c.ink,
@@ -75,25 +78,25 @@ fun PassphraseDialog(
             Column {
                 Text(
                     when (mode) {
-                        PassphraseMode.EXPORT -> "Add a passphrase to encrypt the file (AES-256). Leave it empty to save plain JSON that anyone with the file can read."
-                        PassphraseMode.AUTO_BACKUP -> "New daily backups will be encrypted with this passphrase. Ledgerly never stores it and can't recover it: without it, those backups can't be restored."
-                        PassphraseMode.UNLOCK -> "Enter the passphrase you chose when you made it."
+                        PassphraseMode.EXPORT -> stringResource(R.string.passphrase_export_body)
+                        PassphraseMode.AUTO_BACKUP -> stringResource(R.string.passphrase_auto_body)
+                        PassphraseMode.UNLOCK -> stringResource(R.string.passphrase_unlock_body)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.secondary,
                 )
                 Spacer(Modifier.height(12.dp))
-                SecretField(first, { first = it }, if (confirmTwice) "Passphrase" else "Passphrase")
+                SecretField(first, { first = it }, stringResource(R.string.passphrase_hint))
                 if (confirmTwice) {
                     Spacer(Modifier.height(8.dp))
-                    SecretField(second, { second = it }, "Repeat passphrase")
+                    SecretField(second, { second = it }, stringResource(R.string.passphrase_repeat_hint))
                 }
                 val message = error ?: problem?.takeIf { it.isNotEmpty() }
                 if (message != null) {
                     Text(message, style = MaterialTheme.typography.bodySmall, color = c.expense, modifier = Modifier.padding(top = 8.dp))
                 }
                 if (busy) {
-                    Text("Working…", style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 8.dp))
+                    Text(stringResource(R.string.passphrase_working), style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         },
@@ -102,16 +105,16 @@ fun PassphraseDialog(
             TextButton(onClick = { onConfirm(first.takeIf { it.isNotEmpty() }?.toCharArray()) }, enabled = ready) {
                 Text(
                     when {
-                        mode == PassphraseMode.UNLOCK -> "Open"
-                        mode == PassphraseMode.EXPORT && first.isEmpty() -> "Save without"
-                        mode == PassphraseMode.EXPORT -> "Encrypt and save"
-                        else -> "Turn on"
+                        mode == PassphraseMode.UNLOCK -> stringResource(R.string.passphrase_open)
+                        mode == PassphraseMode.EXPORT && first.isEmpty() -> stringResource(R.string.passphrase_save_without)
+                        mode == PassphraseMode.EXPORT -> stringResource(R.string.passphrase_encrypt_save)
+                        else -> stringResource(R.string.passphrase_turn_on)
                     },
                     color = if (ready) c.ink else c.meta,
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel", color = c.secondary) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.common_cancel), color = c.secondary) } },
     )
 }
 

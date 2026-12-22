@@ -1,5 +1,6 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -170,7 +171,7 @@ fun PeriodPill(
 ) {
     val c = LedgerTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (onPrevious != null) CircleIconButton(ImageVector.vectorResource(R.drawable.ph_caret_left_regular), "Previous period", onPrevious)
+        if (onPrevious != null) CircleIconButton(ImageVector.vectorResource(R.drawable.ph_caret_left_regular), stringResource(R.string.controls_previous_period), onPrevious)
         Row(
             Modifier
                 .clip(CircleShape)
@@ -183,7 +184,7 @@ fun PeriodPill(
             Text(label, style = MaterialTheme.typography.titleSmall, color = c.ink)
             Icon(ImageVector.vectorResource(R.drawable.ph_caret_down_regular), null, tint = c.meta, modifier = Modifier.size(12.dp))
         }
-        if (onNext != null) CircleIconButton(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), "Next period", onNext)
+        if (onNext != null) CircleIconButton(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), stringResource(R.string.controls_next_period), onNext)
     }
 }
 
@@ -229,11 +230,11 @@ fun Keypad(
                 row.forEach { key ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         when (key) {
-                            '.' -> if (decimals > 0) KeypadKey(text = decimalSeparator.toString(), color = c.secondary, onClick = { press('.') }, label = "Decimal point")
+                            '.' -> if (decimals > 0) KeypadKey(text = decimalSeparator.toString(), color = c.secondary, onClick = { press('.') }, label = stringResource(R.string.controls_decimal_point))
                             '<' -> KeypadKey(
                                 icon = ImageVector.vectorResource(R.drawable.ph_backspace_regular),
                                 color = c.secondary,
-                                label = "Delete",
+                                label = stringResource(R.string.common_delete),
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onChange(expression.backspace())

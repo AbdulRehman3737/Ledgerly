@@ -1,5 +1,7 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.ledgerly.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +51,11 @@ fun MonthPickerSheet(
     val years = (now.year downTo start.year).toList()
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Choose a month", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.period_choose_month), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(12.dp))
             if (allowAllTime) {
                 Text(
-                    "All time",
+                    stringResource(R.string.common_all_time),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (selected == null) c.onAction else c.ink,
                     modifier = Modifier

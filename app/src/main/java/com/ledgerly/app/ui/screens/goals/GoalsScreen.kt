@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -85,19 +86,19 @@ fun GoalsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
                 Spacer(Modifier.width(14.dp))
-                Text("Goals", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New goal", { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
+                Text(stringResource(R.string.common_goals), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), stringResource(R.string.goals_new_goal), { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
             }
         }
         if (goals.isEmpty()) {
             item {
                 EmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular),
-                    title = "Save for something good",
-                    message = "A trip, a laptop, an emergency fund — set a target and watch it fill up.",
-                    actionLabel = if (isPro) "Create a goal" else "Create a goal with Pro",
+                    title = stringResource(R.string.goals_empty_title),
+                    message = stringResource(R.string.goals_empty_message),
+                    actionLabel = if (isPro) stringResource(R.string.goals_create_a_goal) else stringResource(R.string.goals_create_a_goal_pro),
                     onAction = { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } },
                 )
             }
@@ -127,16 +128,16 @@ private fun GoalCard(g: GoalEntity, contributions: List<GoalContributionEntity>,
     val monthly = Goals.monthlyNeeded(g, contributions)
     Row(Modifier.fillMaxWidth().ledgerCard().clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         DonutChart(
-            slices = listOf(DonutSlice(color, progress, "Saved"), DonutSlice(androidx.compose.ui.graphics.Color.Transparent, 1f - progress, "Left")),
-            size = 76.dp, stroke = 9.dp, centerValue = "${(progress * 100).toInt()}%",
+            slices = listOf(DonutSlice(color, progress, stringResource(R.string.goals_saved)), DonutSlice(androidx.compose.ui.graphics.Color.Transparent, 1f - progress, stringResource(R.string.goals_left))),
+            size = 76.dp, stroke = 9.dp, centerValue = stringResource(R.string.goals_percent, (progress * 100).toInt()),
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(g.name, style = MaterialTheme.typography.titleMedium, color = c.ink)
-            Text("${MoneyFormatter.format(saved, currency)} of ${MoneyFormatter.format(g.targetMinor, currency)}", style = MaterialTheme.typography.bodySmall, color = c.secondary)
+            Text(stringResource(R.string.goals_saved_of_target, MoneyFormatter.format(saved, currency), MoneyFormatter.format(g.targetMinor, currency)), style = MaterialTheme.typography.bodySmall, color = c.secondary)
             when {
-                progress >= 1f -> Text("Reached — well done", style = MaterialTheme.typography.bodySmall, color = c.income)
-                monthly != null -> Text("${MoneyFormatter.format(monthly, currency)}/month to make it by " + LocalDate.ofEpochDay(g.deadlineEpochDay!!).format(DateTimeFormatter.ofPattern("MMM yyyy")), style = MaterialTheme.typography.bodySmall, color = c.meta)
+                progress >= 1f -> Text(stringResource(R.string.goals_reached), style = MaterialTheme.typography.bodySmall, color = c.income)
+                monthly != null -> Text(stringResource(R.string.goals_monthly_to_make_it, MoneyFormatter.format(monthly, currency), LocalDate.ofEpochDay(g.deadlineEpochDay!!).format(DateTimeFormatter.ofPattern("MMM yyyy"))), style = MaterialTheme.typography.bodySmall, color = c.meta)
             }
         }
     }
@@ -154,23 +155,23 @@ private fun GoalEditorSheet(currency: CurrencyInfo, onSave: (GoalEntity) -> Unit
     val target = expr.evaluateMinor(currency.decimals)
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
-            Text("New goal", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.goals_new_goal), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (name.isEmpty()) Text("Name, e.g. Umrah, new laptop", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                if (name.isEmpty()) Text(stringResource(R.string.goals_name_placeholder), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
                 BasicTextField(name, { name = it.take(40) }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), cursorBrush = SolidColor(c.ink), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Palette.CATEGORY_COLORS.chunked(8).forEach { ColorChoiceRow(it, color, { v -> color = v }) } }
             Spacer(Modifier.height(8.dp))
-            MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), deadline?.let { "By " + it.format(DateTimeFormatter.ofPattern("d MMM yyyy")) } ?: "Deadline (optional)", { pick = true })
-            Text("Target", style = MaterialTheme.typography.labelMedium, color = c.meta, modifier = Modifier.padding(top = 10.dp))
+            MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), deadline?.let { stringResource(R.string.goals_by_date, it.format(DateTimeFormatter.ofPattern("d MMM yyyy"))) } ?: stringResource(R.string.goals_deadline_optional), { pick = true })
+            Text(stringResource(R.string.goals_target), style = MaterialTheme.typography.labelMedium, color = c.meta, modifier = Modifier.padding(top = 10.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 MoneyText(target ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
             Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             Spacer(Modifier.height(10.dp))
-            PrimaryButton("Create goal", {
+            PrimaryButton(stringResource(R.string.goals_create_goal), {
                 val t = target ?: return@PrimaryButton
                 onSave(GoalEntity(name = name.trim(), icon = IconCatalog.suggest(name)?.key ?: "savings", colorArgb = color, targetMinor = t, deadlineEpochDay = deadline?.toEpochDay(), createdAt = System.currentTimeMillis()))
             }, enabled = name.isNotBlank() && (target ?: 0L) > 0 && !expr.hasOperator)
@@ -199,26 +200,26 @@ private fun GoalSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(goal.name, style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
-                Text("Delete", style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirm = true }.padding(10.dp))
+                Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirm = true }.padding(10.dp))
             }
-            Text("${MoneyFormatter.format(saved, currency)} saved of ${MoneyFormatter.format(goal.targetMinor, currency)}", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+            Text(stringResource(R.string.goals_saved_of, MoneyFormatter.format(saved, currency), MoneyFormatter.format(goal.targetMinor, currency)), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
             Spacer(Modifier.height(10.dp))
-            SegmentedControl(listOf("Add money", "Take out"), if (withdraw) 1 else 0, { withdraw = it == 1 })
+            SegmentedControl(listOf(stringResource(R.string.goals_add_money), stringResource(R.string.goals_take_out)), if (withdraw) 1 else 0, { withdraw = it == 1 })
             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                 MoneyText(amount ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
             Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             Spacer(Modifier.height(10.dp))
-            PrimaryButton(if (withdraw) "Take out" else "Add to goal", {
+            PrimaryButton(if (withdraw) stringResource(R.string.goals_take_out) else stringResource(R.string.goals_add_to_goal), {
                 val a = amount ?: return@PrimaryButton
                 onContribute(if (withdraw) -minOf(a, saved) else a)
                 raw = ""
             }, enabled = (amount ?: 0L) > 0 && !expr.hasOperator)
             Text(
-                "Goals track money you've set aside; they don't move money between your accounts.",
+                stringResource(R.string.goals_footer_note),
                 style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
-    if (confirm) ConfirmDialog("Delete this goal?", "Its saved history goes too.", "Delete", onConfirm = onDelete, onDismiss = { confirm = false })
+    if (confirm) ConfirmDialog(stringResource(R.string.goals_delete_title), stringResource(R.string.goals_delete_message), stringResource(R.string.common_delete), onConfirm = onDelete, onDismiss = { confirm = false })
 }

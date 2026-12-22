@@ -1,5 +1,7 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.ledgerly.app.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -240,8 +242,8 @@ fun IncomeExpenseBars(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Text(b.label, style = MaterialTheme.typography.labelMedium, color = c.card)
-                    Text("In ${MoneyFormatter.format(b.income, currency)}", style = MaterialTheme.typography.labelSmall, color = c.card)
-                    Text("Out ${MoneyFormatter.format(b.expense, currency)}", style = MaterialTheme.typography.labelSmall, color = c.card)
+                    Text(stringResource(R.string.charts_tooltip_in, MoneyFormatter.format(b.income, currency)), style = MaterialTheme.typography.labelSmall, color = c.card)
+                    Text(stringResource(R.string.charts_tooltip_out, MoneyFormatter.format(b.expense, currency)), style = MaterialTheme.typography.labelSmall, color = c.card)
                 }
             }
         }
@@ -261,9 +263,9 @@ fun IncomeExpenseBars(
         }
         Spacer(Modifier.height(10.dp))
         Row {
-            LegendDot(incomeColor, "Income")
+            LegendDot(incomeColor, stringResource(R.string.common_income))
             Spacer(Modifier.size(16.dp))
-            LegendDot(expenseColor, "Expenses")
+            LegendDot(expenseColor, stringResource(R.string.common_expenses))
         }
     }
 }

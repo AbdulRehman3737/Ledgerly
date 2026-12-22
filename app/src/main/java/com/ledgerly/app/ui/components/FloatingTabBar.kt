@@ -1,5 +1,6 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,12 +150,12 @@ private fun AddButton(onAdd: () -> Unit, onLongPress: (() -> Unit)?) {
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClickLabel = "Add transaction",
+                onClickLabel = stringResource(R.string.common_add_transaction),
                 onClick = onAdd,
                 onLongClick = onLongPress,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(ImageVector.vectorResource(R.drawable.ph_plus_regular), contentDescription = "Add transaction", tint = c.onAction, modifier = Modifier.size(22.dp))
+        Icon(ImageVector.vectorResource(R.drawable.ph_plus_regular), contentDescription = stringResource(R.string.common_add_transaction), tint = c.onAction, modifier = Modifier.size(22.dp))
     }
 }

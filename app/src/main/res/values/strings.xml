@@ -5,4 +5,736 @@
     <string name="shortcut_add_long">Add a transaction</string>
     <string name="widget_small_label">Ledgerly · this month</string>
     <string name="widget_large_label">Ledgerly · overview</string>
+
+    <!-- Common: words reused across many screens -->
+    <string name="common_delete">Delete</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_back">Back</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_save_changes">Save changes</string>
+    <string name="common_income">Income</string>
+    <string name="common_expense">Expense</string>
+    <string name="common_expenses">Expenses</string>
+    <string name="common_account">Account</string>
+    <string name="common_category">Category</string>
+    <string name="common_categories">Categories</string>
+    <string name="common_date">Date</string>
+    <string name="common_currency">Currency</string>
+    <string name="common_from">From</string>
+    <string name="common_all">All</string>
+    <string name="common_all_time">All time</string>
+    <string name="common_overall">Overall</string>
+    <string name="common_add_transaction">Add transaction</string>
+    <string name="common_transaction_deleted">Transaction deleted</string>
+    <string name="common_nothing_imported">Nothing was imported.</string>
+    <string name="common_ledgerly_pro">Ledgerly Pro</string>
+    <string name="common_spent">Spent</string>
+    <string name="common_earned">Earned</string>
+    <string name="common_money_in">Money in</string>
+    <string name="common_money_out">Money out</string>
+    <string name="common_left_to_spend">Left to spend</string>
+    <string name="common_net_worth">Net worth</string>
+    <string name="common_recurring">Recurring</string>
+    <string name="common_goals">Goals</string>
+    <string name="common_debts">Debts</string>
+
+    <!-- App shell, Home, History, Stats, Transaction detail -->
+    <!-- App root -->
+    <string name="app_tab_home">Home</string>
+    <string name="app_tab_activity">Activity</string>
+    <string name="app_tab_budgets">Budgets</string>
+    <string name="app_tab_insights">Insights</string>
+    <string name="app_update_ready">An update is ready</string>
+    <string name="app_update_restart">Restart</string>
+    <string name="app_transaction_updated">Transaction updated</string>
+    <string name="app_transaction_added">Transaction added</string>
+    <string name="app_saved_add_next">Saved. Add the next one.</string>
+
+    <!-- Activity (history) -->
+    <string name="history_sort_newest">Newest first</string>
+    <string name="history_sort_oldest">Oldest first</string>
+    <string name="history_sort_largest">Largest first</string>
+    <string name="history_sort_smallest">Smallest first</string>
+    <string name="history_cancel_selection">Cancel selection</string>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="history_change_category">Change category</string>
+    <string name="history_delete_selected">Delete selected</string>
+    <plurals name="history_deleted_count">
+        <item quantity="one">%1$d deleted</item>
+        <item quantity="other">%1$d deleted</item>
+    </plurals>
+    <string name="history_title">Activity</string>
+    <string name="history_search">Search</string>
+    <string name="history_filter_and_sort">Filter and sort</string>
+    <string name="history_show_list">Show list</string>
+    <string name="history_show_calendar">Show calendar</string>
+    <string name="history_search_placeholder">Search notes, categories, amounts</string>
+    <string name="history_tab_transfers">Transfers</string>
+    <string name="history_empty_title">Start your ledger</string>
+    <string name="history_empty_message">Add your first income or expense and it shows up here.</string>
+    <string name="history_no_match_title">Nothing here</string>
+    <string name="history_no_match_message">No transactions match this period and these filters.</string>
+    <string name="history_adjustment_deleted">Adjustment deleted</string>
+    <string name="history_transfer_deleted">Transfer deleted</string>
+    <string name="history_recategorize_mixed">Pick only expenses or only income to change their category</string>
+    <plurals name="history_moved_to_category">
+        <item quantity="one">Moved %1$d to %2$s</item>
+        <item quantity="other">Moved %1$d to %2$s</item>
+    </plurals>
+    <string name="history_month_in_out">In %1$s · Out %2$s</string>
+    <string-array name="history_weekday_initials">
+        <item>M</item>
+        <item>T</item>
+        <item>W</item>
+        <item>T</item>
+        <item>F</item>
+        <item>S</item>
+        <item>S</item>
+    </string-array>
+    <string name="history_sort">Sort</string>
+    <string name="history_clear">Clear</string>
+    <string name="history_show_results">Show results</string>
+    <string name="history_move_to_category">Move to category</string>
+
+    <!-- Home (dashboard) -->
+    <string name="home_debts_lent_or_borrowed">Lent or borrowed</string>
+    <string name="home_debts_all_settled">All settled</string>
+    <string name="home_debts_you_owe">You owe %1$s</string>
+    <string name="home_debts_owed_to_you">%1$s owed to you</string>
+    <plurals name="home_debts_open">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+    <string name="home_goals_empty">Save towards something</string>
+    <plurals name="home_goals_progress">
+        <item quantity="one">%2$d%% of %1$d goal</item>
+        <item quantity="other">%2$d%% of %1$d goals</item>
+    </plurals>
+    <string name="home_open_x">Open %1$s</string>
+    <string name="home_choose_month">Choose month</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_delta_vs_month">%1$d%% vs %2$s</string>
+    <string name="home_daily_avg">Daily avg</string>
+    <string name="home_on_pace_for">On pace for</string>
+    <string name="home_net">Net</string>
+    <string name="home_spent_this_month">Spent this month</string>
+    <string name="home_spent_in_month">Spent in %1$s</string>
+    <string name="home_empty_title">No transactions yet</string>
+    <string name="home_empty_message">Tap the + button to log your first income or expense. It will appear here.</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_set_monthly_budget">Set a monthly budget</string>
+    <string name="home_dismiss">Dismiss</string>
+    <string name="home_over_budget_by">Over budget by</string>
+    <string name="home_safe_per_day">Safe per day</string>
+    <string name="home_budget_spent_of">%1$s of %2$s</string>
+    <plurals name="home_budget_spent_of_days_left">
+        <item quantity="one">%1$s of %2$s · %3$d day left</item>
+        <item quantity="other">%1$s of %2$s · %3$d days left</item>
+    </plurals>
+    <string name="home_open_accounts">Open accounts</string>
+    <string name="home_where_it_went">Where it went</string>
+    <string name="home_show_category_transactions">Show %1$s transactions</string>
+
+    <!-- Insights (stats) -->
+    <string name="stats_title">Insights</string>
+    <string name="stats_empty_title">Insights need a few entries</string>
+    <string name="stats_empty_message">Add some transactions and your spending patterns appear here.</string>
+    <string name="stats_saved">Saved</string>
+    <string name="stats_for_you">For you</string>
+    <plurals name="stats_more_insights">
+        <item quantity="one">%1$d more insight this month</item>
+        <item quantity="other">%1$d more insights this month</item>
+    </plurals>
+    <string name="stats_pro_teaser_line">See every card and share a monthly recap with Ledgerly Pro.</string>
+    <string name="stats_share_recap">Share %1$s recap</string>
+    <string name="stats_share_recap_pro">Share %1$s recap · Pro</string>
+    <string name="stats_spending_pace">Spending pace</string>
+    <string name="stats_cumulative_vs">Cumulative spend vs %1$s</string>
+    <string name="stats_income_and_expenses">Income and expenses</string>
+    <string name="stats_spending_by_category">Spending by category</string>
+    <string name="stats_income_by_category">Income by category</string>
+    <string name="stats_other">Other</string>
+    <string name="stats_total">Total</string>
+    <string name="stats_show_category_transactions">Show %1$s transactions</string>
+    <string name="stats_period">Period</string>
+    <string name="stats_custom_range">Custom range…</string>
+
+    <!-- Transaction detail -->
+    <string name="detail_not_found">This transaction no longer exists.</string>
+    <string name="detail_transaction">Transaction</string>
+    <string name="detail_type">Type</string>
+    <string name="detail_uncategorized">Uncategorized</string>
+    <string name="detail_in_currency">In %1$s</string>
+    <string name="detail_note">Note</string>
+    <string name="detail_tags">Tags</string>
+    <string name="detail_edit">Edit</string>
+    <string name="detail_duplicate">Duplicate</string>
+    <string name="detail_duplicated_to_today">Duplicated to today</string>
+    <string name="detail_repeat_monthly">Repeat monthly</string>
+    <string name="detail_repeats_from">Repeats every month from %1$s</string>
+    <string name="detail_delete_transaction">Delete transaction</string>
+    <string name="detail_delete_title">Delete this transaction?</string>
+    <string name="detail_delete_message">%1$s · %2$s. You can undo this right after.</string>
+    <string name="detail_receipt_photo">Receipt photo</string>
+    <string name="detail_view_receipt">View receipt</string>
+    <string name="detail_receipt_full_size">Receipt photo, full size</string>
+
+    <!-- View model -->
+    <string name="vm_wrong_passphrase">That passphrase doesn\'t open this backup. Check it and try again.</string>
+    <string name="vm_backup_open_failed">This backup couldn\'t be opened.</string>
+
+    <!-- Add sheet, Accounts, Budgets, Recurring, Debts, Goals -->
+    <!-- Add / edit transaction sheet -->
+    <string name="add_transfer">Transfer</string>
+    <string name="add_save_expense">Save expense</string>
+    <string name="add_save_income">Save income</string>
+    <string name="add_save_transfer">Save transfer</string>
+    <string name="add_error_bad_calculation">That calculation doesn\'t work</string>
+    <string name="add_error_enter_amount">Enter an amount</string>
+    <string name="add_error_two_accounts">Pick two different accounts</string>
+    <string name="add_error_enter_received">Enter how much %1$s arrived</string>
+    <string name="add_error_pick_category">Pick a category</string>
+    <string name="add_to">To</string>
+    <string name="add_received">Received</string>
+    <string name="add_receipt">Receipt</string>
+    <string name="add_receipt_added">Receipt added</string>
+    <string name="add_add_note">Add a note</string>
+    <string name="add_hold_to_save_another">Hold to save and add another</string>
+    <string name="add_selected">Selected</string>
+    <string name="add_delete_title">Delete this transaction?</string>
+    <string name="add_delete_message">You can undo this right after.</string>
+    <string name="add_note_placeholder">What was it for?</string>
+    <string name="add_done">Done</string>
+    <string name="add_search_categories">Search categories</string>
+    <string name="add_today">Today</string>
+    <string name="add_yesterday">Yesterday</string>
+
+    <!-- Accounts -->
+    <string name="accounts_type_cash">Cash</string>
+    <string name="accounts_type_bank">Bank</string>
+    <string name="accounts_type_card">Card</string>
+    <string name="accounts_type_wallet">Mobile wallet</string>
+    <string name="accounts_type_savings">Savings</string>
+    <string name="accounts_type_other">Other</string>
+    <string name="accounts_title">Accounts</string>
+    <plurals name="accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <string name="accounts_your_accounts">Your accounts</string>
+    <string name="accounts_add">Add</string>
+    <plurals name="accounts_transfer_candidates">
+        <item quantity="one">%1$d entry looks like a transfer</item>
+        <item quantity="other">%1$d entries look like transfers</item>
+    </plurals>
+    <string name="accounts_transfer_candidates_body">Withdrawals counted as spending inflate your expenses. Review them one by one.</string>
+    <string name="accounts_tip_add_account">Tip: add your bank or wallet as an account, then entries like \"cash withdraw\" can become transfers instead of spending.</string>
+    <string name="accounts_hidden">Hidden</string>
+    <string name="accounts_keep_one_visible">Keep at least one account visible</string>
+    <string name="accounts_already_matches">%1$s already matches</string>
+    <string name="accounts_adjusted_by">Adjusted %1$s by %2$s</string>
+    <string name="accounts_converted_to_transfer">Converted to a transfer</string>
+    <string name="accounts_edit_name">Edit %1$s</string>
+    <string name="accounts_update_balance">Update balance</string>
+    <string name="accounts_new_account">New account</string>
+    <string name="accounts_edit_account">Edit account</string>
+    <string name="accounts_show">Show</string>
+    <string name="accounts_hide">Hide</string>
+    <string name="accounts_name_placeholder">Name, e.g. Meezan Bank</string>
+    <string name="accounts_currency_change_note">Amounts keep their numbers; only the label changes.</string>
+    <string name="accounts_starting_balance">Starting balance</string>
+    <string name="accounts_starting_balance_hint">What it held before your first entry here</string>
+    <string name="accounts_positive">Positive</string>
+    <string name="accounts_owed_negative">Owed (negative)</string>
+    <string name="accounts_add_account">Add account</string>
+    <string name="accounts_reconcile_title">Update %1$s</string>
+    <string name="accounts_reconcile_body">Ledgerly thinks it holds %1$s. Enter what it really holds and we\'ll add an adjustment — it won\'t count as income or spending.</string>
+    <string name="accounts_adjustment">Adjustment: %1$s</string>
+    <string name="accounts_set_balance">Set balance</string>
+    <string name="accounts_review_transfers">Review transfers</string>
+    <string name="accounts_review_transfers_body">Pick where the money came from and where it went. Nothing changes until you tap Convert.</string>
+    <string name="accounts_to">To</string>
+    <string name="accounts_convert">Convert</string>
+
+    <!-- Budgets -->
+    <string name="budgets_title">Budgets</string>
+    <string name="budgets_empty_title">Give your money a plan</string>
+    <string name="budgets_empty_message_suggest">We can suggest limits from what you actually spent over the last 3 months.</string>
+    <string name="budgets_empty_message">Set a monthly limit overall or for the categories that matter.</string>
+    <string name="budgets_suggest_budgets">Suggest budgets</string>
+    <string name="budgets_create_budget">Create a budget</string>
+    <string name="budgets_set_one_yourself">Or set one yourself</string>
+    <string name="budgets_by_category">By category</string>
+    <string name="budgets_add_budget">Add a budget</string>
+    <string name="budgets_suggest_from_last_3_months">Suggest from my last 3 months</string>
+    <string name="budgets_edit_overall">Edit overall budget</string>
+    <string name="budgets_left">Left</string>
+    <string name="budgets_used">Used</string>
+    <string name="budgets_percent">%1$d%%</string>
+    <string name="budgets_over_budget_by">Over budget by</string>
+    <string name="budgets_spent_of_limit">%1$s of %2$s</string>
+    <plurals name="budgets_per_day_for_days">
+        <item quantity="one">%1$s/day for %2$d day</item>
+        <item quantity="other">%1$s/day for %2$d days</item>
+    </plurals>
+    <string name="budgets_edit_category_budget">Edit %1$s budget</string>
+    <string name="budgets_amount_left">%1$s left</string>
+    <string name="budgets_over_by">Over by %1$s</string>
+    <string name="budgets_new_budget">New budget</string>
+    <string name="budgets_edit_budget">Edit budget</string>
+    <string name="budgets_monthly_limit">Monthly limit</string>
+    <string name="budgets_save_budget">Save budget</string>
+    <string name="budgets_delete_title">Delete this budget?</string>
+    <string name="budgets_delete_message">Your transactions are not affected.</string>
+    <string name="budgets_suggested_budgets">Suggested budgets</string>
+    <string name="budgets_suggested_body">Based on your average monthly spending over the last 3 months.</string>
+    <string name="budgets_overall_all_spending">Overall (all spending)</string>
+    <plurals name="budgets_apply_count">
+        <item quantity="one">Apply %1$d budget</item>
+        <item quantity="other">Apply %1$d budgets</item>
+    </plurals>
+
+    <!-- Recurring -->
+    <string name="recurring_every_day">Every day</string>
+    <string name="recurring_every_week">Every week</string>
+    <string name="recurring_every_month">Every month</string>
+    <string name="recurring_every_year">Every year</string>
+    <string name="recurring_new_entry">New recurring entry</string>
+    <string name="recurring_empty_title">Set it and forget it</string>
+    <string name="recurring_empty_message">Rent, internet, subscriptions, salary — add them once and they\'re logged on the day they\'re due.</string>
+    <string name="recurring_add_entry">Add recurring entry</string>
+    <string name="recurring_upcoming">Upcoming</string>
+    <string name="recurring_paused_or_finished">Paused or finished</string>
+    <string name="recurring_paused">Paused</string>
+    <string name="recurring_due_today">Due today</string>
+    <string name="recurring_tomorrow">Tomorrow</string>
+    <plurals name="recurring_in_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <string name="recurring_edit">Edit recurring</string>
+    <string name="recurring_starts">Starts %1$s</string>
+    <string name="recurring_pause">Pause</string>
+    <string name="recurring_resume">Resume</string>
+    <string name="recurring_name_placeholder">Name, e.g. Rent</string>
+    <string name="recurring_save">Save</string>
+    <string name="recurring_delete_title">Delete this recurring entry?</string>
+    <string name="recurring_delete_message">Entries already logged stay in your ledger.</string>
+
+    <!-- Debts -->
+    <string name="debts_new_debt">New debt</string>
+    <string name="debts_empty_title">Keep friends and money friendly</string>
+    <string name="debts_empty_message">Track what you lent or borrowed, record partial payments, and see who still owes what.</string>
+    <string name="debts_add_debt">Add a debt</string>
+    <string name="debts_add_debt_pro">Add a debt with Pro</string>
+    <string name="debts_owed_to_you">Owed to you</string>
+    <string name="debts_you_owe">You owe</string>
+    <string name="debts_owes_you">Owes you</string>
+    <string name="debts_owes_you_due">Owes you · due %1$s</string>
+    <string name="debts_you_owe_due">You owe · due %1$s</string>
+    <string name="debts_open">Open</string>
+    <string name="debts_settled">Settled</string>
+    <string name="debts_i_lent">I lent</string>
+    <string name="debts_i_borrowed">I borrowed</string>
+    <string name="debts_person_placeholder">Who? e.g. Ali</string>
+    <string name="debts_due">Due %1$s</string>
+    <string name="debts_due_date">Due date</string>
+    <string name="debts_note_placeholder">Note (optional)</string>
+    <string name="debts_save">Save</string>
+    <string name="debts_owes_you_of">Owes you %1$s of %2$s</string>
+    <string name="debts_you_owe_of">You owe %1$s of %2$s</string>
+    <string name="debts_paid">Paid %1$s</string>
+    <string name="debts_settle_in_full">Settle in full</string>
+    <string name="debts_record_payment">Record payment</string>
+    <string name="debts_delete_title">Delete this debt?</string>
+    <string name="debts_delete_message">Its payment history goes too.</string>
+
+    <!-- Goals -->
+    <string name="goals_new_goal">New goal</string>
+    <string name="goals_empty_title">Save for something good</string>
+    <string name="goals_empty_message">A trip, a laptop, an emergency fund — set a target and watch it fill up.</string>
+    <string name="goals_create_a_goal">Create a goal</string>
+    <string name="goals_create_a_goal_pro">Create a goal with Pro</string>
+    <string name="goals_saved">Saved</string>
+    <string name="goals_left">Left</string>
+    <string name="goals_percent">%1$d%%</string>
+    <string name="goals_saved_of_target">%1$s of %2$s</string>
+    <string name="goals_reached">Reached — well done</string>
+    <string name="goals_monthly_to_make_it">%1$s/month to make it by %2$s</string>
+    <string name="goals_name_placeholder">Name, e.g. Umrah, new laptop</string>
+    <string name="goals_by_date">By %1$s</string>
+    <string name="goals_deadline_optional">Deadline (optional)</string>
+    <string name="goals_target">Target</string>
+    <string name="goals_create_goal">Create goal</string>
+    <string name="goals_saved_of">%1$s saved of %2$s</string>
+    <string name="goals_add_money">Add money</string>
+    <string name="goals_take_out">Take out</string>
+    <string name="goals_add_to_goal">Add to goal</string>
+    <string name="goals_footer_note">Goals track money you\'ve set aside; they don\'t move money between your accounts.</string>
+    <string name="goals_delete_title">Delete this goal?</string>
+    <string name="goals_delete_message">Its saved history goes too.</string>
+
+    <!-- Settings, CSV import, Passphrase, Pro, Lock, Onboarding -->
+    <!-- SettingsScreen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_notifications_off">Notifications are off for Ledgerly in system settings.</string>
+    <string name="settings_restored">Restored %1$d transactions, %2$d new categories, %3$d budgets</string>
+    <string name="settings_backup_saved_encrypted">Encrypted backup saved. Keep the passphrase somewhere safe.</string>
+    <string name="settings_backup_saved">Backup saved</string>
+    <string name="settings_backup_save_failed">Couldn\'t save the backup. Try another folder.</string>
+    <string name="settings_file_unreadable">That file couldn\'t be read.</string>
+    <string name="settings_spreadsheet_saved">Spreadsheet saved</string>
+    <string name="settings_spreadsheet_save_failed">Couldn\'t save the spreadsheet.</string>
+    <string name="settings_imported_xlsx">Imported %1$d transactions and %2$d categories</string>
+    <string name="settings_csv_file_unreadable">That file couldn’t be read.</string>
+    <string name="settings_csv_not_statement">That doesn’t look like a statement. Export it from your bank as CSV and try again.</string>
+    <string name="settings_pro_unlocked">Pro is unlocked</string>
+    <string name="settings_pro_unlock">Unlock Ledgerly Pro</string>
+    <string name="settings_pro_unlock_price">Unlock Ledgerly Pro · %1$s</string>
+    <string name="settings_pro_thanks">Thank you for supporting an app with no ads and no tracking</string>
+    <string name="settings_pro_pitch">Widgets, currencies, receipts, debts and goals, recaps, daily backup. One-time purchase.</string>
+    <string name="settings_group_general">General</string>
+    <string name="settings_currency_format">Currency and format</string>
+    <string name="settings_exchange_rates">Exchange rates</string>
+    <string name="settings_exchange_rates_sub">For accounts in other currencies</string>
+    <string name="settings_exchange_rates_sub_pro">For accounts in other currencies · Pro</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_match_system">Match the system</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_group_money">Money</string>
+    <string name="settings_accounts">Accounts</string>
+    <plurals name="settings_accounts_sub">
+        <item quantity="one">%1$d active · balances, transfers, adjustments</item>
+        <item quantity="other">%1$d active · balances, transfers, adjustments</item>
+    </plurals>
+    <string name="settings_recurring_empty">Rent, bills, salary — logged automatically</string>
+    <plurals name="settings_active_count">
+        <item quantity="one">%1$d active</item>
+        <item quantity="other">%1$d active</item>
+    </plurals>
+    <string name="settings_debts_sub">Money you lent or borrowed</string>
+    <string name="settings_debts_sub_pro">Money you lent or borrowed · Pro</string>
+    <string name="settings_goals_sub">Save towards something</string>
+    <string name="settings_goals_sub_pro">Save towards something · Pro</string>
+    <string name="settings_categories_sub">%1$d in use · %2$d hidden</string>
+    <string name="settings_group_notifications">Notifications</string>
+    <string name="settings_daily_reminder">Daily reminder</string>
+    <string name="settings_daily_reminder_at">At %1$s, only if you haven\'t logged anything</string>
+    <string name="settings_daily_reminder_off">A gentle nudge to log the day</string>
+    <string name="settings_budget_alerts">Budget alerts</string>
+    <string name="settings_budget_alerts_sub" formatted="false">When a budget reaches 80% and 100%</string>
+    <string name="settings_group_security">Security</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_sub">Fingerprint, face or screen lock to open Ledgerly</string>
+    <string name="settings_hide_recents">Hide in recent apps</string>
+    <string name="settings_hide_recents_sub">Blank the preview and block screenshots</string>
+    <string name="settings_group_auto_backup">Automatic backup</string>
+    <string name="settings_choose_backup_folder">Choose a backup folder</string>
+    <string name="settings_choose_backup_folder_pro">Choose a backup folder · Pro</string>
+    <string name="settings_daily_backup_paused">Daily backup is paused</string>
+    <string name="settings_daily_backup_on">Daily backup is on</string>
+    <string name="settings_daily_backup_pro_only">Daily backup is part of Ledgerly Pro. Files already saved stay in your folder.</string>
+    <string name="settings_last_saved">Last saved %1$s</string>
+    <string name="settings_pick_folder">Pick a folder (e.g. one synced to Drive) and we\'ll keep the last 7 days</string>
+    <string name="settings_encrypt_daily">Encrypt daily backups</string>
+    <string name="settings_encrypt_daily_on">On: files need your passphrase to restore. It can\'t be recovered if lost.</string>
+    <string name="settings_encrypt_daily_off">Off: daily files are plain JSON. Anyone who can open the folder can read them.</string>
+    <string name="settings_daily_plain">Daily backups will be saved as plain JSON.</string>
+    <string name="settings_back_up_now">Back up now</string>
+    <string name="settings_back_up_now_sub">Save a copy to your folder</string>
+    <string name="settings_turn_off_backup">Turn off daily backup</string>
+    <string name="settings_turn_off_backup_sub">Existing backup files stay where they are</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_import_mm">Import from Money Manager</string>
+    <string name="settings_import_mm_sub">Bring in an .xlsx export</string>
+    <string name="settings_import_csv">Import CSV / bank statement</string>
+    <string name="settings_import_csv_sub">Choose which column is which, then import</string>
+    <string name="settings_export_xlsx">Export spreadsheet</string>
+    <string name="settings_export_xlsx_sub">Every transaction as .xlsx</string>
+    <string name="settings_back_up">Back up</string>
+    <string name="settings_back_up_sub">Save everything to a .json file, optionally encrypted</string>
+    <string name="settings_restore">Restore</string>
+    <string name="settings_restore_sub">Merge a backup (plain or encrypted) into this ledger</string>
+    <string name="settings_group_about">About</string>
+    <string name="settings_private">Private by design</string>
+    <string name="settings_private_sub">No account, no ads, no tracking. Your ledger stays on this phone unless you export it.</string>
+    <string name="settings_version">Ledgerly %1$s</string>
+    <string name="settings_credits">Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)</string>
+    <string name="settings_danger_zone">Danger zone</string>
+    <string name="settings_erase_all">Erase all data</string>
+    <string name="settings_erase_all_sub">Deletes every transaction, category and budget.</string>
+    <string name="settings_remind_me_at">Remind me at</string>
+    <string name="settings_set">Set</string>
+    <string name="settings_daily_encrypted">Daily backups are now encrypted. Restoring them needs this passphrase.</string>
+    <string name="settings_encryption_failed">Couldn\'t set up encryption on this device.</string>
+    <string name="settings_backup_first_saved">Backed up. Ledgerly will save a copy here every day.</string>
+    <string name="settings_backup_pro_only">Daily backup is part of Ledgerly Pro.</string>
+    <string name="settings_backup_write_failed_first">Couldn\'t write to that folder. Pick another one.</string>
+    <string name="settings_backup_write_failed">Couldn\'t write to the folder. Choose it again.</string>
+    <string name="settings_backup_key_gone">The encryption key is gone (screen lock reset?). Turn encryption off and on again to set the passphrase.</string>
+    <string name="settings_erase_title">Erase everything?</string>
+    <string name="settings_erase_body">This can\'t be undone. Back up first if you might want this data again. Type ERASE to confirm.</string>
+    <string name="settings_erase">Erase</string>
+    <string name="settings_new">New</string>
+    <string name="settings_search_categories">Search categories</string>
+    <string name="settings_hidden">Hidden</string>
+    <string name="settings_merge">Merge</string>
+    <string name="settings_show">Show</string>
+    <string name="settings_hide">Hide</string>
+    <string name="settings_show_category">Show %1$s</string>
+    <string name="settings_hide_category">Hide %1$s</string>
+    <string name="settings_hidden_categories_note">Hidden categories keep their past transactions but disappear from new entries and budgets.</string>
+    <string name="settings_merge_title">Merge %1$s into…</string>
+    <string name="settings_merge_body">Its transactions move to the category you pick, and %1$s is hidden. Amounts don\'t change.</string>
+    <plurals name="settings_merge_moved">
+        <item quantity="one">Moved %1$d transaction into %2$s</item>
+        <item quantity="other">Moved %1$d transactions into %2$s</item>
+    </plurals>
+    <string name="settings_new_category">New category</string>
+    <string name="settings_edit_category">Edit category</string>
+    <string name="settings_category_name_hint">Name, e.g. Dining out</string>
+    <string name="settings_color">Color</string>
+    <string name="settings_icon">Icon</string>
+    <string name="settings_search_icons">Search icons</string>
+    <string name="settings_create_category">Create category</string>
+    <string name="settings_name_required">Give it a name</string>
+
+    <!-- CsvImportSheet -->
+    <string name="csv_title">Import a statement</string>
+    <string name="csv_intro">Tell Ledgerly which column is which. Nothing is added until you tap Import.</string>
+    <string name="csv_first_row_header">First row is a header</string>
+    <string name="csv_one_amount">One amount column</string>
+    <string name="csv_money_in_out">Money in and out</string>
+    <string name="csv_amount">Amount</string>
+    <string name="csv_description">Description</string>
+    <string name="csv_date_format">Date format</string>
+    <string name="csv_detected">%1$s · detected</string>
+    <string name="csv_into_account">Into account</string>
+    <string name="csv_main_account">Main account</string>
+    <string name="csv_account_note">Rows with an account name go to that account; new names become new accounts.</string>
+    <string name="csv_decimal_mark">Decimal mark</string>
+    <string name="csv_spending_shows_as">Spending shows as</string>
+    <string name="csv_negative">Negative</string>
+    <string name="csv_positive">Positive</string>
+    <string name="csv_sign_note">Bank statements usually show spending as negative; card statements often as positive.</string>
+    <string name="csv_choose_columns">Choose the date and amount columns to continue.</string>
+    <string name="csv_reading_rows">Reading rows…</string>
+    <string name="csv_no_rows">No rows can be read with these settings. Check the date format and columns.</string>
+    <plurals name="csv_rows_ready">
+        <item quantity="one">%1$d row is ready.</item>
+        <item quantity="other">%1$d rows are ready.</item>
+    </plurals>
+    <string name="csv_ready_skipped">%1$d ready · %2$d will be skipped</string>
+    <string name="csv_first_spent">First: %1$s · spent %2$s</string>
+    <string name="csv_first_received">First: %1$s · received %2$s</string>
+    <string name="csv_importing">Importing…</string>
+    <plurals name="csv_import_count">
+        <item quantity="one">Import %1$d transaction</item>
+        <item quantity="other">Import %1$d transactions</item>
+    </plurals>
+    <string name="csv_import">Import</string>
+    <string name="csv_imported">Imported</string>
+    <string name="csv_nothing_new">Nothing new</string>
+    <plurals name="csv_new_categories">
+        <item quantity="one">%1$d new category was added.</item>
+        <item quantity="other">%1$d new categories were added.</item>
+    </plurals>
+    <string name="csv_skipped_rows">Skipped rows</string>
+    <plurals name="csv_and_more">
+        <item quantity="one">…and %1$d more</item>
+        <item quantity="other">…and %1$d more</item>
+    </plurals>
+    <string name="csv_done">Done</string>
+    <plurals name="csv_rows_in_file">
+        <item quantity="one">%1$d row in the file</item>
+        <item quantity="other">%1$d rows in the file</item>
+    </plurals>
+    <string name="csv_showing_first_5">%1$s · showing the first 5</string>
+    <string name="csv_none">None</string>
+    <string name="csv_choose">Choose</string>
+
+    <!-- PassphraseDialog -->
+    <plurals name="passphrase_min_length">
+        <item quantity="one">Use at least %1$d character</item>
+        <item quantity="other">Use at least %1$d characters</item>
+    </plurals>
+    <string name="passphrase_mismatch">The two passphrases don\'t match</string>
+    <string name="passphrase_export_title">Protect this backup?</string>
+    <string name="passphrase_auto_title">Encrypt daily backups</string>
+    <string name="passphrase_unlock_title">This backup is encrypted</string>
+    <string name="passphrase_export_body">Add a passphrase to encrypt the file (AES-256). Leave it empty to save plain JSON that anyone with the file can read.</string>
+    <string name="passphrase_auto_body">New daily backups will be encrypted with this passphrase. Ledgerly never stores it and can\'t recover it: without it, those backups can\'t be restored.</string>
+    <string name="passphrase_unlock_body">Enter the passphrase you chose when you made it.</string>
+    <string name="passphrase_hint">Passphrase</string>
+    <string name="passphrase_repeat_hint">Repeat passphrase</string>
+    <string name="passphrase_working">Working…</string>
+    <string name="passphrase_open">Open</string>
+    <string name="passphrase_save_without">Save without</string>
+    <string name="passphrase_encrypt_save">Encrypt and save</string>
+    <string name="passphrase_turn_on">Turn on</string>
+
+    <!-- ProScreen -->
+    <string name="pro_feature_widgets_title">Home-screen widgets</string>
+    <string name="pro_feature_widgets_line">This month\'s spending and quick add, right on your home screen.</string>
+    <string name="pro_feature_currencies_title">Multiple currencies</string>
+    <string name="pro_feature_currencies_line">Accounts in other currencies, converted at your own rates.</string>
+    <string name="pro_feature_receipts_title">Receipt photos</string>
+    <string name="pro_feature_receipts_line">Attach a photo to any entry. Stored only on this phone.</string>
+    <string name="pro_feature_debts_goals_title">Debts and goals</string>
+    <string name="pro_feature_debts_goals_line">Who owes whom, partial payments, and savings targets that keep you on track.</string>
+    <string name="pro_feature_insights_title">Deeper insights and recaps</string>
+    <string name="pro_feature_insights_line">Every \"For you\" card, plus a shareable monthly recap image.</string>
+    <string name="pro_feature_auto_backup_title">Daily auto-backup</string>
+    <string name="pro_feature_auto_backup_line">A fresh copy in a folder you choose every day, optionally encrypted.</string>
+    <string name="pro_badge">Pro</string>
+    <string name="pro_unlocked_thanks">Pro is unlocked. Thank you.</string>
+    <string name="pro_feature_is_part">%1$s is part of Ledgerly Pro</string>
+    <string name="pro_one_purchase">One purchase. Yours for good.</string>
+    <string name="pro_no_subscription">No subscription, no account, no ads, no tracking. Everything you have today stays free.</string>
+    <string name="pro_all_on">Every Pro feature is on. Restoring on a new phone happens automatically with the same Google account.</string>
+    <string name="pro_pending">Your purchase is pending. Pro unlocks as soon as Google Play confirms the payment.</string>
+    <string name="pro_unlock_for">Unlock Pro for %1$s</string>
+    <string name="pro_unlock">Unlock Pro</string>
+    <string name="pro_one_time">One-time purchase through Google Play</string>
+    <string name="pro_one_time_price">One-time purchase through Google Play · %1$s</string>
+    <string name="pro_restore">Restore purchase</string>
+    <string name="pro_debug_toggle">Debug build: pretend Pro is unlocked</string>
+    <string name="pro_included">Included</string>
+
+    <!-- LockScreen -->
+    <string name="lock_title">Ledgerly is locked</string>
+    <string name="lock_body">Use your fingerprint, face or screen lock.</string>
+    <string name="lock_unlock">Unlock</string>
+
+    <!-- OnboardingScreen -->
+    <string name="onboarding_tagline">Your money,\non paper.</string>
+    <string name="onboarding_welcome_body">A calm, private ledger. No account, no tracking, no ads — everything stays on this phone.</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_currency_title">Your currency</string>
+    <string name="onboarding_currency_body">We picked this from your phone\'s settings. You can change it any time.</string>
+    <string name="onboarding_tap_to_change">Tap to change</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_file_unreadable">That file couldn\'t be read.</string>
+    <plurals name="onboarding_imported">
+        <item quantity="one">Imported %1$d transaction</item>
+        <item quantity="other">Imported %1$d transactions</item>
+    </plurals>
+    <plurals name="onboarding_restored">
+        <item quantity="one">Restored %1$d transaction</item>
+        <item quantity="other">Restored %1$d transactions</item>
+    </plurals>
+    <string name="onboarding_start_title">How do you want to start?</string>
+    <string name="onboarding_start_fresh">Start fresh</string>
+    <string name="onboarding_start_fresh_sub">An empty ledger with sensible categories.</string>
+    <string name="onboarding_switching">Switching from Money Manager?</string>
+    <string name="onboarding_switching_sub">Import your .xlsx export and keep your history.</string>
+    <string name="onboarding_restore">Restore a backup</string>
+    <string name="onboarding_restore_sub">Pick a Ledgerly .json backup.</string>
+
+    <!-- Shared components, widgets, notifications -->
+    <!-- ui/components/Charts.kt -->
+    <string name="charts_tooltip_in">In %1$s</string>
+    <string name="charts_tooltip_out">Out %1$s</string>
+
+    <!-- ui/components/Controls.kt -->
+    <string name="controls_previous_period">Previous period</string>
+    <string name="controls_next_period">Next period</string>
+    <string name="controls_decimal_point">Decimal point</string>
+
+    <!-- ui/components/CurrencySheets.kt -->
+    <string name="currency_search_placeholder">Search by name or code</string>
+    <string name="currency_section_suggested">Suggested</string>
+    <string name="currency_section_popular">Popular</string>
+    <string name="currency_section_all">All currencies</string>
+    <string name="currency_selected">Selected</string>
+    <string name="currency_clear_search">Clear search</string>
+    <string name="currency_format_title">Currency and format</string>
+    <string name="currency_preview">Preview</string>
+    <string name="currency_preview_in_charts">%1$s in charts</string>
+    <string name="currency_number_format">Number format</string>
+    <string name="currency_number_format_device">Device</string>
+    <string name="currency_option_automatic">Automatic</string>
+    <string name="currency_show_as">Show as</string>
+    <string name="currency_show_as_symbol">Symbol (%1$s)</string>
+    <string name="currency_show_as_code">Code (%1$s)</string>
+    <string name="currency_show_as_custom">Custom</string>
+    <string name="currency_custom_symbol_placeholder">Your symbol, e.g. ₨</string>
+    <string name="currency_symbol_position">Symbol position</string>
+    <string name="currency_position_before">Before</string>
+    <string name="currency_position_after">After</string>
+    <string name="currency_decimals">Decimals</string>
+    <string name="currency_decimals_always">Always</string>
+    <string name="currency_decimals_never">Never</string>
+    <string name="currency_formatting_note">Formatting only changes how amounts look. Your stored amounts never change.</string>
+    <string name="currency_change_title">Change currency to %1$s?</string>
+    <string name="currency_change_body">Amounts keep their numbers: %1$s becomes %2$s. Nothing is converted.</string>
+    <string name="currency_change_confirm">Change label</string>
+
+    <!-- ui/components/Dialogs.kt -->
+    <string name="dialog_ok">OK</string>
+
+    <!-- ui/components/HeroCard.kt -->
+    <string name="hero_pace_summary">Spending pace: %1$s so far, over %2$d of %3$d days.</string>
+    <string name="hero_pace_scrub_day">Day %1$d · %2$s</string>
+
+    <!-- ui/components/InsightViews.kt -->
+    <string name="insight_recap_title">Your %1$s recap</string>
+    <string name="insight_recap_brand">Ledgerly · %1$s</string>
+    <string name="insight_no_spend_days">No-spend days</string>
+    <string name="insight_share_image">Share image</string>
+    <string name="insight_share_recap">Share recap</string>
+    <string name="insight_recap_privacy_note">Only totals and category names are shown — never your notes.</string>
+
+    <!-- ui/components/PeriodSheets.kt -->
+    <string name="period_choose_month">Choose a month</string>
+
+    <!-- ui/components/RatesSheet.kt -->
+    <string name="rates_title">Exchange rates</string>
+    <string name="rates_intro">Totals, budgets and net worth are shown in %1$s. Enter how much one unit of each currency is worth in %1$s.</string>
+    <string name="rates_none_needed">All your accounts use %1$s, so no rates are needed. Give an account another currency in Accounts.</string>
+    <string name="rates_one_unit">1 %1$s =</string>
+    <string name="rates_placeholder">rate</string>
+    <string name="rates_unset_warning">Until you set this, %1$s amounts count 1:1.</string>
+
+    <!-- ui/components/TransactionCard.kt -->
+    <string name="txcard_uncategorized">Uncategorized</string>
+    <string name="txcard_open_transaction">Open transaction</string>
+    <string name="txcard_select">Select</string>
+    <string name="txcard_today">Today</string>
+    <string name="txcard_yesterday">Yesterday</string>
+
+    <!-- ui/components/TransferRow.kt -->
+    <string name="transfer_balance_adjustment">Balance adjustment</string>
+    <string name="transfer_transfer">Transfer</string>
+    <string name="transfer_adjustment_route">Adjustment · %1$s</string>
+    <string name="transfer_route">%1$s → %2$s</string>
+    <string name="transfer_open">Open transfer</string>
+    <string name="transfer_explainer">Transfers and adjustments move money between accounts. They never count as income or spending.</string>
+
+    <!-- widget/LedgerWidgets.kt -->
+    <string name="widget_transaction_fallback">Transaction</string>
+    <string name="widget_spent_in_month">Spent in %1$s</string>
+    <string name="widget_pro_prompt">Widgets are part of Pro. Tap to unlock.</string>
+    <string name="widget_sparkline_description">Spending this month</string>
+    <string name="widget_nothing_logged">Nothing logged yet</string>
+
+    <!-- data/work/Notifier.kt -->
+    <string name="notif_channel_reminders">Daily reminder</string>
+    <string name="notif_channel_budgets">Budget alerts</string>
+    <string name="notif_budget_over_body">You\'ve gone over by %1$s this month.</string>
+    <string name="notif_budget_left_body">%1$s left for the rest of %2$s.</string>
+    <string name="notif_budget_used_up_title">%1$s budget is used up</string>
+    <string name="notif_budget_80_title">%1$s budget is 80%% used</string>
+    <string name="notif_reminder_title">Anything to log today?</string>
+    <string name="notif_reminder_body">Tap to add an expense in a few seconds.</string>
+
+    <!-- MainActivity.kt -->
+    <string name="main_unlock_title">Unlock Ledgerly</string>
+    <string name="main_unlock_subtitle">Your ledger is private</string>
 </resources>

@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -72,11 +74,12 @@ import com.ledgerly.app.ui.theme.LedgerType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-fun frequencyLabel(f: Frequency) = when (f) {
-    Frequency.DAILY -> "Every day"
-    Frequency.WEEKLY -> "Every week"
-    Frequency.MONTHLY -> "Every month"
-    Frequency.YEARLY -> "Every year"
+@Composable
+fun frequencyLabel(f: Frequency): String = when (f) {
+    Frequency.DAILY -> stringResource(R.string.recurring_every_day)
+    Frequency.WEEKLY -> stringResource(R.string.recurring_every_week)
+    Frequency.MONTHLY -> stringResource(R.string.recurring_every_month)
+    Frequency.YEARLY -> stringResource(R.string.recurring_every_year)
 }
 
 /** Recurring (spec Phase 3): rent, internet, subscriptions — posted automatically when due. */
@@ -95,19 +98,19 @@ fun RecurringScreen(vm: LedgerViewModel, onBack: () -> Unit, prefill: RecurringR
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
                 Spacer(Modifier.width(14.dp))
-                Text("Recurring", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New recurring entry", { creating = true })
+                Text(stringResource(R.string.common_recurring), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), stringResource(R.string.recurring_new_entry), { creating = true })
             }
         }
         if (rules.isEmpty()) {
             item {
                 EmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ph_repeat_regular),
-                    title = "Set it and forget it",
-                    message = "Rent, internet, subscriptions, salary — add them once and they're logged on the day they're due.",
-                    actionLabel = "Add recurring entry",
+                    title = stringResource(R.string.recurring_empty_title),
+                    message = stringResource(R.string.recurring_empty_message),
+                    actionLabel = stringResource(R.string.recurring_add_entry),
                     onAction = { creating = true },
                 )
             }
@@ -115,7 +118,7 @@ fun RecurringScreen(vm: LedgerViewModel, onBack: () -> Unit, prefill: RecurringR
             val upcoming = rules.filter { it.active }
             val paused = rules.filter { !it.active }
             if (upcoming.isNotEmpty()) item {
-                SectionHeader("Upcoming", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                SectionHeader(stringResource(R.string.recurring_upcoming), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                 ListGroup {
                     upcoming.forEachIndexed { i, r ->
                         if (i > 0) LedgerRule(startInset = 68.dp)
@@ -125,7 +128,7 @@ fun RecurringScreen(vm: LedgerViewModel, onBack: () -> Unit, prefill: RecurringR
             }
             if (paused.isNotEmpty()) item {
                 Spacer(Modifier.height(24.dp))
-                SectionHeader("Paused or finished", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                SectionHeader(stringResource(R.string.recurring_paused_or_finished), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                 ListGroup {
                     paused.forEachIndexed { i, r ->
                         if (i > 0) LedgerRule(startInset = 68.dp)
@@ -155,17 +158,17 @@ private fun RuleRow(r: RecurringRuleEntity, cat: CategoryEntity?, currency: Curr
     val next = LocalDate.ofEpochDay(r.nextDueEpochDay)
     val days = r.nextDueEpochDay - today
     val nextLabel = when {
-        !r.active -> "Paused"
-        days == 0L -> "Due today"
-        days == 1L -> "Tomorrow"
-        days in 2..6 -> "In $days days"
+        !r.active -> stringResource(R.string.recurring_paused)
+        days == 0L -> stringResource(R.string.recurring_due_today)
+        days == 1L -> stringResource(R.string.recurring_tomorrow)
+        days in 2..6 -> pluralStringResource(R.plurals.recurring_in_days, days.toInt(), days.toInt())
         else -> next.format(DateTimeFormatter.ofPattern("d MMM"))
     }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         CategoryTile(IconCatalog.vectorFor(cat?.icon, cat?.name), cat?.let { categoryColor(it.colorArgb) } ?: c.meta)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(r.note.ifBlank { cat?.name ?: "Recurring" }, style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(r.note.ifBlank { cat?.name ?: stringResource(R.string.common_recurring) }, style = MaterialTheme.typography.titleSmall, color = c.ink)
             Text("${frequencyLabel(r.frequency)} · $nextLabel", style = MaterialTheme.typography.bodySmall, color = c.meta)
         }
         val income = r.type == TxType.INCOME
@@ -202,13 +205,13 @@ private fun RuleEditorSheet(
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (initial?.id ?: 0L == 0L) "New recurring entry" else "Edit recurring", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                Text(if (initial?.id ?: 0L == 0L) stringResource(R.string.recurring_new_entry) else stringResource(R.string.recurring_edit), style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
                 if (onDelete != null) {
-                    Text("Delete", style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirmDelete = true }.padding(10.dp))
+                    Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirmDelete = true }.padding(10.dp))
                 }
             }
             Spacer(Modifier.height(10.dp))
-            SegmentedControl(listOf("Expense", "Income"), if (type == TxType.EXPENSE) 0 else 1, { type = if (it == 0) TxType.EXPENSE else TxType.INCOME })
+            SegmentedControl(listOf(stringResource(R.string.common_expense), stringResource(R.string.common_income)), if (type == TxType.EXPENSE) 0 else 1, { type = if (it == 0) TxType.EXPENSE else TxType.INCOME })
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 MoneyText(amount ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
@@ -228,25 +231,25 @@ private fun RuleEditorSheet(
             }
             if (accounts.size > 1) {
                 Spacer(Modifier.height(6.dp))
-                AccountPicker("From", accounts, accountId) { accountId = it }
+                AccountPicker(stringResource(R.string.common_from), accounts, accountId) { accountId = it }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), "Starts " + start.format(DateTimeFormatter.ofPattern("d MMM yyyy")), { pickDate = true })
+                MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), stringResource(R.string.recurring_starts, start.format(DateTimeFormatter.ofPattern("d MMM yyyy"))), { pickDate = true })
                 if (initial != null && initial.id != 0L) {
-                    MetaChip(ImageVector.vectorResource(R.drawable.ph_repeat_regular), if (active) "Pause" else "Resume", { active = !active })
+                    MetaChip(ImageVector.vectorResource(R.drawable.ph_repeat_regular), if (active) stringResource(R.string.recurring_pause) else stringResource(R.string.recurring_resume), { active = !active })
                 }
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (note.isEmpty()) Text("Name, e.g. Rent", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                if (note.isEmpty()) Text(stringResource(R.string.recurring_name_placeholder), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
                 BasicTextField(note, { note = it.take(60) }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), cursorBrush = SolidColor(c.ink), modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(4.dp))
             Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
-                "Save",
+                stringResource(R.string.recurring_save),
                 {
                     val a = amount ?: return@PrimaryButton
                     val startDay = start.toEpochDay()
@@ -269,6 +272,6 @@ private fun RuleEditorSheet(
     }
     if (pickDate) DatePickerDialog(onDateSelected = { start = it }, onDismiss = { pickDate = false }, initialDate = start)
     if (confirmDelete && onDelete != null) {
-        ConfirmDialog("Delete this recurring entry?", "Entries already logged stay in your ledger.", "Delete", onConfirm = onDelete, onDismiss = { confirmDelete = false })
+        ConfirmDialog(stringResource(R.string.recurring_delete_title), stringResource(R.string.recurring_delete_message), stringResource(R.string.common_delete), onConfirm = onDelete, onDismiss = { confirmDelete = false })
     }
 }

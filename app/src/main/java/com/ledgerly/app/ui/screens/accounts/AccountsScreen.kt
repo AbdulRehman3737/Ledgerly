@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -82,13 +85,14 @@ fun accountIcon(type: AccountType): Int = when (type) {
     AccountType.OTHER -> R.drawable.ph_coins_duotone
 }
 
-fun accountTypeLabel(type: AccountType) = when (type) {
-    AccountType.CASH -> "Cash"
-    AccountType.BANK -> "Bank"
-    AccountType.CARD -> "Card"
-    AccountType.WALLET -> "Mobile wallet"
-    AccountType.SAVINGS -> "Savings"
-    AccountType.OTHER -> "Other"
+@Composable
+fun accountTypeLabel(type: AccountType): String = when (type) {
+    AccountType.CASH -> stringResource(R.string.accounts_type_cash)
+    AccountType.BANK -> stringResource(R.string.accounts_type_bank)
+    AccountType.CARD -> stringResource(R.string.accounts_type_card)
+    AccountType.WALLET -> stringResource(R.string.accounts_type_wallet)
+    AccountType.SAVINGS -> stringResource(R.string.accounts_type_savings)
+    AccountType.OTHER -> stringResource(R.string.accounts_type_other)
 }
 
 /** Words that suggest an expense was really money moving between accounts. */
@@ -106,6 +110,7 @@ fun AccountsScreen(
     snack: (message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
 ) {
     val c = LedgerTheme.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val currencyGate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
@@ -128,19 +133,19 @@ fun AccountsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
                 Spacer(Modifier.width(14.dp))
-                Text("Accounts", style = MaterialTheme.typography.displaySmall, color = c.ink)
+                Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.displaySmall, color = c.ink)
             }
             Column(Modifier.fillMaxWidth().heroSurface().padding(18.dp)) {
-                Text("Net worth", style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
+                Text(stringResource(R.string.common_net_worth), style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
                 MoneyText(netWorth, currency, MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
-                Text("${active.size} account${if (active.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
+                Text(pluralStringResource(R.plurals.accounts_count, active.size, active.size), style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
             }
         }
         item {
             Column(Modifier.padding(top = 24.dp)) {
-                SectionHeader("Your accounts", actionLabel = "Add", onAction = { creating = true }, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                SectionHeader(stringResource(R.string.accounts_your_accounts), actionLabel = stringResource(R.string.accounts_add), onAction = { creating = true }, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                 ListGroup {
                     active.forEachIndexed { i, a ->
                         if (i > 0) LedgerRule(startInset = 68.dp)
@@ -157,15 +162,15 @@ fun AccountsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${candidates.size} entries look like transfers", style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer)
-                        Text("Withdrawals counted as spending inflate your expenses. Review them one by one.", style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer)
+                        Text(pluralStringResource(R.plurals.accounts_transfer_candidates, candidates.size, candidates.size), style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer)
+                        Text(stringResource(R.string.accounts_transfer_candidates_body), style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer)
                     }
                 }
             }
         } else if (candidates.isNotEmpty()) {
             item {
                 Text(
-                    "Tip: add your bank or wallet as an account, then entries like \"cash withdraw\" can become transfers instead of spending.",
+                    stringResource(R.string.accounts_tip_add_account),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.secondary,
                     modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp),
@@ -175,7 +180,7 @@ fun AccountsScreen(
         if (hidden.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 24.dp)) {
-                    SectionHeader("Hidden", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.accounts_hidden), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     ListGroup {
                         hidden.forEachIndexed { i, a ->
                             if (i > 0) LedgerRule(startInset = 68.dp)
@@ -201,7 +206,7 @@ fun AccountsScreen(
                 {
                     scope.launch {
                         val ok = vm.setAccountArchived(acct.id, !acct.archived)
-                        if (!ok) snack("Keep at least one account visible", null, null)
+                        if (!ok) snack(context.getString(R.string.accounts_keep_one_visible), null, null)
                     }
                     editing = null
                 }
@@ -218,8 +223,8 @@ fun AccountsScreen(
                 scope.launch {
                     val diff = vm.reconcile(acct.id, actual)
                     snack(
-                        if (diff == 0L) "${acct.name} already matches"
-                        else "Adjusted ${acct.name} by ${MoneyFormatter.format(diff, currency, SignMode.ALWAYS)}",
+                        if (diff == 0L) context.getString(R.string.accounts_already_matches, acct.name)
+                        else context.getString(R.string.accounts_adjusted_by, acct.name, MoneyFormatter.format(diff, currency, SignMode.ALWAYS)),
                         null, null,
                     )
                 }
@@ -235,7 +240,7 @@ fun AccountsScreen(
             currency = currency,
             onConvert = { tx, from, to ->
                 scope.launch {
-                    if (vm.convertToTransfer(tx.transaction.id, from, to)) snack("Converted to a transfer", null, null)
+                    if (vm.convertToTransfer(tx.transaction.id, from, to)) snack(context.getString(R.string.accounts_converted_to_transfer), null, null)
                 }
             },
             onDismiss = { reviewing = false },
@@ -247,7 +252,7 @@ fun AccountsScreen(
 private fun AccountRow(a: AccountEntity, balance: Long, currency: CurrencyInfo, onClick: () -> Unit, onReconcile: (() -> Unit)?) {
     val c = LedgerTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Edit ${a.name}", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.accounts_edit_name, a.name), onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryTile(ImageVector.vectorResource(accountIcon(a.type)), categoryColor(a.colorArgb))
@@ -260,7 +265,7 @@ private fun AccountRow(a: AccountEntity, balance: Long, currency: CurrencyInfo, 
             MoneyText(balance, currency, LedgerType.rowAmount, color = if (balance < 0) c.expense else c.ink, mutedColor = c.meta)
             if (onReconcile != null) {
                 Text(
-                    "Update balance",
+                    stringResource(R.string.accounts_update_balance),
                     style = MaterialTheme.typography.labelMedium,
                     color = c.secondary,
                     modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onReconcile).padding(horizontal = 6.dp, vertical = 4.dp),
@@ -294,10 +299,10 @@ private fun AccountEditorSheet(
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (initial == null) "New account" else "Edit account", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                Text(if (initial == null) stringResource(R.string.accounts_new_account) else stringResource(R.string.accounts_edit_account), style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
                 if (onToggleHidden != null) {
                     Text(
-                        if (initial?.archived == true) "Show" else "Hide",
+                        if (initial?.archived == true) stringResource(R.string.accounts_show) else stringResource(R.string.accounts_hide),
                         style = MaterialTheme.typography.labelLarge,
                         color = c.secondary,
                         modifier = Modifier.clip(CircleShape).clickable(onClick = onToggleHidden).padding(10.dp),
@@ -309,7 +314,7 @@ private fun AccountEditorSheet(
                 CategoryTile(ImageVector.vectorResource(accountIcon(type)), categoryColor(color), size = 52.dp, iconSize = 26.dp)
                 Spacer(Modifier.width(14.dp))
                 Box(Modifier.weight(1f).height(52.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) Text("Name, e.g. Meezan Bank", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                    if (name.isEmpty()) Text(stringResource(R.string.accounts_name_placeholder), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
                     BasicTextField(
                         name, { name = it.take(32) }, singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), cursorBrush = SolidColor(c.ink),
@@ -340,8 +345,8 @@ private fun AccountEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Currency", style = MaterialTheme.typography.bodySmall, color = c.meta)
-                    if (initial != null && code != initial.currencyCode) Text("Amounts keep their numbers; only the label changes.", style = MaterialTheme.typography.labelSmall, color = c.warning)
+                    Text(stringResource(R.string.common_currency), style = MaterialTheme.typography.bodySmall, color = c.meta)
+                    if (initial != null && code != initial.currencyCode) Text(stringResource(R.string.accounts_currency_change_note), style = MaterialTheme.typography.labelSmall, color = c.warning)
                 }
                 Text(code, style = MaterialTheme.typography.titleSmall, color = c.ink)
             }
@@ -351,19 +356,19 @@ private fun AccountEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Starting balance", style = MaterialTheme.typography.bodySmall, color = c.meta)
-                    Text("What it held before your first entry here", style = MaterialTheme.typography.labelSmall, color = c.meta)
+                    Text(stringResource(R.string.accounts_starting_balance), style = MaterialTheme.typography.bodySmall, color = c.meta)
+                    Text(stringResource(R.string.accounts_starting_balance_hint), style = MaterialTheme.typography.labelSmall, color = c.meta)
                 }
                 MoneyText(opening, currency, LedgerType.rowAmount, color = c.ink, mutedColor = c.meta)
             }
             if (editingAmount) {
                 Spacer(Modifier.height(8.dp))
-                SegmentedControl(listOf("Positive", "Owed (negative)"), if (negative) 1 else 0, { negative = it == 1 })
+                SegmentedControl(listOf(stringResource(R.string.accounts_positive), stringResource(R.string.accounts_owed_negative)), if (negative) 1 else 0, { negative = it == 1 })
                 Spacer(Modifier.height(4.dp))
                 Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(if (initial == null) "Add account" else "Save changes", { onSave(name, type, color, opening, code) }, enabled = name.isNotBlank())
+            PrimaryButton(if (initial == null) stringResource(R.string.accounts_add_account) else stringResource(R.string.common_save_changes), { onSave(name, type, color, opening, code) }, enabled = name.isNotBlank())
         }
     }
     if (pickCurrency) {
@@ -384,22 +389,22 @@ private fun ReconcileSheet(account: AccountEntity, current: Long, currency: Curr
     val actual = expr.evaluateMinor(currency.decimals)
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
-            Text("Update ${account.name}", style = MaterialTheme.typography.headlineMedium, color = c.ink)
-            Text("Ledgerly thinks it holds ${MoneyFormatter.format(current, currency)}. Enter what it really holds and we'll add an adjustment — it won't count as income or spending.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+            Text(stringResource(R.string.accounts_reconcile_title, account.name), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.accounts_reconcile_body, MoneyFormatter.format(current, currency)), style = MaterialTheme.typography.bodyMedium, color = c.secondary)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 MoneyText(actual ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
             actual?.let {
                 Text(
-                    "Adjustment: ${MoneyFormatter.format(it - current, currency, SignMode.ALWAYS)}",
+                    stringResource(R.string.accounts_adjustment, MoneyFormatter.format(it - current, currency, SignMode.ALWAYS)),
                     style = MaterialTheme.typography.bodySmall, color = c.meta, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
             }
             Spacer(Modifier.height(8.dp))
             Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             Spacer(Modifier.height(10.dp))
-            PrimaryButton("Set balance", { actual?.let(onConfirm) }, enabled = actual != null && !expr.hasOperator)
+            PrimaryButton(stringResource(R.string.accounts_set_balance), { actual?.let(onConfirm) }, enabled = actual != null && !expr.hasOperator)
         }
     }
 }
@@ -416,8 +421,8 @@ private fun TransferReviewSheet(
     var done by remember { mutableStateOf(setOf<Long>()) }
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
-            Text("Review transfers", style = MaterialTheme.typography.headlineMedium, color = c.ink)
-            Text("Pick where the money came from and where it went. Nothing changes until you tap Convert.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+            Text(stringResource(R.string.accounts_review_transfers), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.accounts_review_transfers_body), style = MaterialTheme.typography.bodyMedium, color = c.secondary)
             Spacer(Modifier.height(10.dp))
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(candidates.filter { it.transaction.id !in done }, key = { it.transaction.id }) { tx ->
@@ -427,15 +432,15 @@ private fun TransferReviewSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(tx.transaction.note, style = MaterialTheme.typography.titleSmall, color = c.ink)
-                                Text(com.ledgerly.app.ui.components.dayLabel(tx.transaction.dateEpochDay), style = MaterialTheme.typography.bodySmall, color = c.meta)
+                                Text(com.ledgerly.app.ui.components.dayLabel(androidx.compose.ui.platform.LocalContext.current, tx.transaction.dateEpochDay), style = MaterialTheme.typography.bodySmall, color = c.meta)
                             }
                             Text(MoneyFormatter.format(tx.transaction.amountMinor, currency), style = LedgerType.rowAmount, color = c.ink)
                         }
                         Spacer(Modifier.height(6.dp))
-                        AccountPicker("From", accounts, from) { from = it }
-                        AccountPicker("To", accounts, to) { to = it }
+                        AccountPicker(stringResource(R.string.common_from), accounts, from) { from = it }
+                        AccountPicker(stringResource(R.string.accounts_to), accounts, to) { to = it }
                         Spacer(Modifier.height(6.dp))
-                        SecondaryButton("Convert", {
+                        SecondaryButton(stringResource(R.string.accounts_convert), {
                             if (from != to) {
                                 onConvert(tx, from, to)
                                 done = done + tx.transaction.id

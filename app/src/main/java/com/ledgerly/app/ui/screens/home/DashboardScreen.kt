@@ -72,6 +72,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import com.ledgerly.app.R
 import com.ledgerly.app.ui.theme.LedgerTheme
 import com.ledgerly.app.ui.theme.LedgerType
@@ -241,21 +243,21 @@ private fun PlansRow(
     val youOwe = open.filter { it.direction == com.ledgerly.app.data.db.DebtDirection.BORROWED }
         .sumOf { com.ledgerly.app.domain.stats.Debts.remaining(it, debtPayments) }
     val debtLine = when {
-        open.isEmpty() && debts.isEmpty() -> "Lent or borrowed"
-        open.isEmpty() -> "All settled"
-        youOwe > 0 && owedToYou == 0L -> "You owe " + MoneyFormatter.compact(youOwe, currency)
-        owedToYou > 0 && youOwe == 0L -> MoneyFormatter.compact(owedToYou, currency) + " owed to you"
-        else -> "${open.size} open"
+        open.isEmpty() && debts.isEmpty() -> stringResource(R.string.home_debts_lent_or_borrowed)
+        open.isEmpty() -> stringResource(R.string.home_debts_all_settled)
+        youOwe > 0 && owedToYou == 0L -> stringResource(R.string.home_debts_you_owe, MoneyFormatter.compact(youOwe, currency))
+        owedToYou > 0 && youOwe == 0L -> stringResource(R.string.home_debts_owed_to_you, MoneyFormatter.compact(owedToYou, currency))
+        else -> pluralStringResource(R.plurals.home_debts_open, open.size, open.size)
     }
     val activeGoals = goals.filter { !it.archived }
-    val goalLine = if (activeGoals.isEmpty()) "Save towards something" else {
+    val goalLine = if (activeGoals.isEmpty()) stringResource(R.string.home_goals_empty) else {
         val saved = activeGoals.sumOf { com.ledgerly.app.domain.stats.Goals.saved(it, contributions) }
         val target = activeGoals.sumOf { it.targetMinor }.coerceAtLeast(1L)
-        "${(saved * 100 / target).coerceIn(0L, 100L)}% of " + (if (activeGoals.size == 1) "1 goal" else "${activeGoals.size} goals")
+        pluralStringResource(R.plurals.home_goals_progress, activeGoals.size, activeGoals.size, (saved * 100 / target).coerceIn(0L, 100L))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PlanTile(R.drawable.ph_hand_coins_duotone, "Debts", debtLine, showPro = !isPro && debts.isEmpty(), onClick = onDebts, modifier = Modifier.weight(1f))
-        PlanTile(R.drawable.ph_piggy_bank_duotone, "Goals", goalLine, showPro = !isPro && goals.isEmpty(), onClick = onGoals, modifier = Modifier.weight(1f))
+        PlanTile(R.drawable.ph_hand_coins_duotone, stringResource(R.string.common_debts), debtLine, showPro = !isPro && debts.isEmpty(), onClick = onDebts, modifier = Modifier.weight(1f))
+        PlanTile(R.drawable.ph_piggy_bank_duotone, stringResource(R.string.common_goals), goalLine, showPro = !isPro && goals.isEmpty(), onClick = onGoals, modifier = Modifier.weight(1f))
     }
 }
 
@@ -269,10 +271,11 @@ private fun PlanTile(
     modifier: Modifier = Modifier,
 ) {
     val c = LedgerTheme.colors
+    val openLabel = stringResource(R.string.home_open_x, title)
     Column(
         modifier
             .ledgerCard()
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open $title", onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = openLabel, onClick = onClick)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,6 +298,7 @@ private fun HomeTopBar(
     onSettings: () -> Unit,
 ) {
     val c = LedgerTheme.colors
+    val chooseMonthLabel = stringResource(R.string.home_choose_month)
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +307,7 @@ private fun HomeTopBar(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = "Choose month", onClick = onLabelClick)
+                .clickable(onClickLabel = chooseMonthLabel, onClick = onLabelClick)
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -313,7 +317,7 @@ private fun HomeTopBar(
             Text(label, style = LedgerType.monthTitle, color = c.ink, maxLines = 1)
             Icon(ImageVector.vectorResource(R.drawable.ph_caret_down_regular), null, tint = c.meta, modifier = Modifier.size(14.dp))
         }
-        CircleIconButton(ImageVector.vectorResource(R.drawable.ph_gear_six_regular), "Settings", onSettings)
+        CircleIconButton(ImageVector.vectorResource(R.drawable.ph_gear_six_regular), stringResource(R.string.home_settings), onSettings)
     }
 }
 
@@ -343,22 +347,27 @@ private fun BalanceCard(
     val lastAtSameDay = lastSeries.getOrNull((elapsed - 1).coerceAtMost(lastSeries.lastIndex)) ?: 0L
     val deltaPct = if (lastAtSameDay > 0) ((spent - lastAtSameDay) * 100 / lastAtSameDay) else null
     val lastLabel = lastMonth.format(DateTimeFormatter.ofPattern("MMM"))
-    val deltaLabel = deltaPct?.let { "${kotlin.math.abs(it)}% vs $lastLabel" }
+    val deltaLabel = deltaPct?.let { stringResource(R.string.home_delta_vs_month, kotlin.math.abs(it), lastLabel) }
 
     val overall = budgets.firstOrNull { it.categoryId == null }?.amountMinor?.takeIf { it > 0 }
     val dailyAvg = if (elapsed > 0) spent / elapsed else 0L
+    val earnedLabel = stringResource(R.string.common_earned)
+    val dailyAvgLabel = stringResource(R.string.home_daily_avg)
+    val leftToSpendLabel = stringResource(R.string.common_left_to_spend)
+    val onPaceLabel = stringResource(R.string.home_on_pace_for)
+    val netLabel = stringResource(R.string.home_net)
     val stats = buildList {
-        add(HeroStat("Earned", MoneyFormatter.format(earned, currency)))
-        add(HeroStat("Daily avg", MoneyFormatter.format(dailyAvg, currency)))
+        add(HeroStat(earnedLabel, MoneyFormatter.format(earned, currency)))
+        add(HeroStat(dailyAvgLabel, MoneyFormatter.format(dailyAvg, currency)))
         when {
-            overall != null -> add(HeroStat("Left to spend", MoneyFormatter.format(overall - spent, currency)))
-            isCurrent -> add(HeroStat("On pace for", MoneyFormatter.compact(dailyAvg * daysInMonth, currency)))
-            else -> add(HeroStat("Net", MoneyFormatter.format(earned - spent, currency)))
+            overall != null -> add(HeroStat(leftToSpendLabel, MoneyFormatter.format(overall - spent, currency)))
+            isCurrent -> add(HeroStat(onPaceLabel, MoneyFormatter.compact(dailyAvg * daysInMonth, currency)))
+            else -> add(HeroStat(netLabel, MoneyFormatter.format(earned - spent, currency)))
         }
     }
 
     HeroCard(
-        eyebrow = if (isCurrent) "Spent this month" else "Spent in ${selectedMonth.format(DateTimeFormatter.ofPattern("MMMM"))}",
+        eyebrow = if (isCurrent) stringResource(R.string.home_spent_this_month) else stringResource(R.string.home_spent_in_month, selectedMonth.format(DateTimeFormatter.ofPattern("MMMM"))),
         amountMinor = spent,
         currency = currency,
         thisMonth = thisSeries,
@@ -383,15 +392,15 @@ private fun RecentActivityCard(
     if (txs.isEmpty()) {
         EmptyState(
             icon = Icons.AutoMirrored.Filled.ReceiptLong,
-            title = "No transactions yet",
-            message = "Tap the + button to log your first income or expense. It will appear here.",
-            actionLabel = "Add transaction",
+            title = stringResource(R.string.home_empty_title),
+            message = stringResource(R.string.home_empty_message),
+            actionLabel = stringResource(R.string.common_add_transaction),
             onAction = onAdd,
         )
         return
     }
     Column {
-        com.ledgerly.app.ui.components.SectionHeader(title = "Recent", actionLabel = "See all", onAction = onSeeAll, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+        com.ledgerly.app.ui.components.SectionHeader(title = stringResource(R.string.home_recent), actionLabel = stringResource(R.string.home_see_all), onAction = onSeeAll, inset = false, modifier = Modifier.padding(horizontal = 4.dp))
         com.ledgerly.app.ui.components.ListGroup {
             txs.take(5).forEachIndexed { index, tx ->
                 TransactionRow(
@@ -424,6 +433,7 @@ private fun BudgetStatusCard(
     val overall = budgets.firstOrNull { it.categoryId == null }?.amountMinor?.takeIf { it > 0 }
     if (overall == null) {
         if (dismissed) return
+        val dismissLabel = stringResource(R.string.home_dismiss)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -436,12 +446,12 @@ private fun BudgetStatusCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular), null, tint = c.onPrimaryContainer, modifier = Modifier.size(20.dp))
-            Text("Set a monthly budget", style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.home_set_monthly_budget), style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer, modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Dismiss") { dismissed = true },
+                Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = dismissLabel) { dismissed = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(ImageVector.vectorResource(R.drawable.ph_x_regular), "Dismiss", tint = c.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                Icon(ImageVector.vectorResource(R.drawable.ph_x_regular), dismissLabel, tint = c.onPrimaryContainer, modifier = Modifier.size(16.dp))
             }
         }
         return
@@ -467,12 +477,12 @@ private fun BudgetStatusCard(
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(if (left >= 0) "Left to spend" else "Over budget by", style = MaterialTheme.typography.labelMedium, color = c.meta)
+                Text(if (left >= 0) stringResource(R.string.common_left_to_spend) else stringResource(R.string.home_over_budget_by), style = MaterialTheme.typography.labelMedium, color = c.meta)
                 MoneyText(kotlin.math.abs(left), currency, MaterialTheme.typography.titleLarge, color = if (left >= 0) c.ink else c.expense, mutedColor = c.meta)
             }
             if (isCurrent && left > 0 && daysLeft > 0) {
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Safe per day", style = MaterialTheme.typography.labelMedium, color = c.meta)
+                    Text(stringResource(R.string.home_safe_per_day), style = MaterialTheme.typography.labelMedium, color = c.meta)
                     Text(MoneyFormatter.format(left / daysLeft, currency), style = MaterialTheme.typography.titleSmall, color = c.ink)
                 }
             }
@@ -481,8 +491,8 @@ private fun BudgetStatusCard(
         BudgetBar(fraction, barColor)
         Spacer(Modifier.height(8.dp))
         Text(
-            "${MoneyFormatter.format(spent, currency)} of ${MoneyFormatter.format(overall, currency)}" +
-                if (isCurrent) " · $daysLeft days left" else "",
+            if (isCurrent) pluralStringResource(R.plurals.home_budget_spent_of_days_left, daysLeft, MoneyFormatter.format(spent, currency), MoneyFormatter.format(overall, currency), daysLeft)
+            else stringResource(R.string.home_budget_spent_of, MoneyFormatter.format(spent, currency), MoneyFormatter.format(overall, currency)),
             style = MaterialTheme.typography.bodySmall,
             color = c.meta,
         )
@@ -502,12 +512,13 @@ private fun AccountsStrip(
     onOpen: () -> Unit,
 ) {
     val c = LedgerTheme.colors
+    val openAccountsLabel = stringResource(R.string.home_open_accounts)
     Column(Modifier.padding(top = 16.dp)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open accounts", onClick = onOpen).padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = openAccountsLabel, onClick = onOpen).padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Net worth", style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.common_net_worth), style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
             MoneyText(netWorth, currency, MaterialTheme.typography.titleMedium, color = if (netWorth < 0) c.expense else c.ink, mutedColor = c.secondary)
             Icon(ImageVector.vectorResource(R.drawable.ph_caret_right_regular), null, tint = c.meta, modifier = Modifier.padding(start = 4.dp).size(14.dp))
         }
@@ -553,16 +564,17 @@ fun BudgetBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
 private fun WhereItWentCard(top: List<CatStat>, total: Long, currency: CurrencyInfo, onOpenCategory: (Long) -> Unit) {
     val c = LedgerTheme.colors
     Column(Modifier.padding(top = 12.dp)) {
-        SectionHeader("Where it went", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+        SectionHeader(stringResource(R.string.home_where_it_went), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
         ListGroup {
             top.forEachIndexed { i, stat ->
                 val color = categoryColor(stat.category.colorArgb)
                 val share = if (total > 0) stat.amountMinor.toFloat() / total else 0f
                 if (i > 0) LedgerRule(startInset = 68.dp)
+                val showLabel = stringResource(R.string.home_show_category_transactions, stat.category.name)
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(onClickLabel = "Show ${stat.category.name} transactions") { onOpenCategory(stat.category.id) }
+                        .clickable(onClickLabel = showLabel) { onOpenCategory(stat.category.id) }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

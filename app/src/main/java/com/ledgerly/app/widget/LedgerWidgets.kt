@@ -79,13 +79,13 @@ private suspend fun load(context: Context): WidgetData {
     val txs = repo.transactions.first()
     val series = Statistics.cumulativeDaily(txs, TxType.EXPENSE, month, LocalDate.now().dayOfMonth)
     val recent = txs.take(3).map { t ->
-        val title = t.transaction.note.ifBlank { t.category?.name ?: "Transaction" }
+        val title = t.transaction.note.ifBlank { t.category?.name ?: context.getString(R.string.widget_transaction_fallback) }
         val income = t.transaction.type == TxType.INCOME
         title to MoneyFormatter.formatDirectional(t.transaction.amountMinor, currency, income)
     }
     return WidgetData(
         spent = MoneyFormatter.format(series.lastOrNull() ?: 0L, currency, SignMode.NONE),
-        monthLabel = "Spent in " + month.month.name.lowercase().replaceFirstChar { it.uppercase() },
+        monthLabel = context.getString(R.string.widget_spent_in_month, month.month.name.lowercase().replaceFirstChar { it.uppercase() }),
         series = series,
         recent = recent,
     )
@@ -133,7 +133,7 @@ private fun AddButton(context: Context) {
             .clickable(actionStartActivity(addIntent(context))),
         contentAlignment = Alignment.Center,
     ) {
-        Image(ImageProvider(R.drawable.ph_plus_regular), contentDescription = "Add transaction", modifier = GlanceModifier.size(20.dp))
+        Image(ImageProvider(R.drawable.ph_plus_regular), contentDescription = context.getString(R.string.common_add_transaction), modifier = GlanceModifier.size(20.dp))
     }
 }
 
@@ -148,8 +148,8 @@ private fun ProPrompt(context: Context) {
             .clickable(actionStartActivity(proIntent(context))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Ledgerly Pro", style = TextStyle(color = heroText, fontSize = 16.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        Text("Widgets are part of Pro. Tap to unlock.", style = TextStyle(color = heroMuted, fontSize = 12.sp), maxLines = 2)
+        Text(context.getString(R.string.common_ledgerly_pro), style = TextStyle(color = heroText, fontSize = 16.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(context.getString(R.string.widget_pro_prompt), style = TextStyle(color = heroMuted, fontSize = 12.sp), maxLines = 2)
     }
 }
 
@@ -202,13 +202,13 @@ class OverviewWidget : GlanceAppWidget() {
                         Text(data.monthLabel, style = TextStyle(color = heroMuted, fontSize = 12.sp))
                         Text(data.spent, style = TextStyle(color = heroText, fontSize = 22.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                         Spacer(GlanceModifier.height(4.dp))
-                        Image(ImageProvider(spark), contentDescription = "Spending this month", modifier = GlanceModifier.fillMaxWidth().height(28.dp))
+                        Image(ImageProvider(spark), contentDescription = context.getString(R.string.widget_sparkline_description), modifier = GlanceModifier.fillMaxWidth().height(28.dp))
                     }
                     Spacer(GlanceModifier.width(10.dp))
                     AddButton(context)
                 }
                 Column(GlanceModifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    if (data.recent.isEmpty()) Text("Nothing logged yet", style = TextStyle(color = meta, fontSize = 13.sp))
+                    if (data.recent.isEmpty()) Text(context.getString(R.string.widget_nothing_logged), style = TextStyle(color = meta, fontSize = 13.sp))
                     data.recent.forEach { (title, amount) ->
                         Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
                             Text(title, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())

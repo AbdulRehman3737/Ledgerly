@@ -1,5 +1,8 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,12 +40,17 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private fun title(t: TransferEntity) = t.note.ifBlank { if (t.kind == TransferKind.ADJUSTMENT) "Balance adjustment" else "Transfer" }
+private fun title(context: Context, t: TransferEntity) = t.note.ifBlank {
+    context.getString(if (t.kind == TransferKind.ADJUSTMENT) R.string.transfer_balance_adjustment else R.string.transfer_transfer)
+}
 
-private fun route(t: TransferEntity, from: String?, to: String?) = when {
-    t.kind == TransferKind.ADJUSTMENT && t.toAccountId != null -> "Adjustment · ${to ?: "Account"}"
-    t.kind == TransferKind.ADJUSTMENT -> "Adjustment · ${from ?: "Account"}"
-    else -> "${from ?: "Account"} → ${to ?: "Account"}"
+private fun route(context: Context, t: TransferEntity, from: String?, to: String?): String {
+    val account = context.getString(R.string.common_account)
+    return when {
+        t.kind == TransferKind.ADJUSTMENT && t.toAccountId != null -> context.getString(R.string.transfer_adjustment_route, to ?: account)
+        t.kind == TransferKind.ADJUSTMENT -> context.getString(R.string.transfer_adjustment_route, from ?: account)
+        else -> context.getString(R.string.transfer_route, from ?: account, to ?: account)
+    }
 }
 
 /** Signed only for adjustments; a plain transfer is money moving, so it carries no sign. */
@@ -64,16 +72,18 @@ fun TransferRow(
     onClick: () -> Unit,
 ) {
     val c = LedgerTheme.colors
-    val sub = route(transfer, fromName, toName) + if (showDate) " · " + dayLabel(transfer.dateEpochDay) else ""
+    val context = LocalContext.current
+    val sub = route(context, transfer, fromName, toName) + if (showDate) " · " + dayLabel(context, transfer.dateEpochDay) else ""
+    val rowTitle = title(context, transfer)
     Column(Modifier.fillMaxWidth()) {
         if (showDivider) LedgerRule(startInset = 68.dp)
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = "Open transfer", onClick = onClick)
+                .clickable(onClickLabel = stringResource(R.string.transfer_open), onClick = onClick)
                 .heightIn(min = 64.dp)
                 .padding(horizontal = 14.dp, vertical = 11.dp)
-                .clearAndSetSemantics { contentDescription = "${title(transfer)}, ${MoneyFormatter.format(transfer.amountMinor, currency)}, $sub" },
+                .clearAndSetSemantics { contentDescription = "$rowTitle, ${MoneyFormatter.format(transfer.amountMinor, currency)}, $sub" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CategoryTile(
@@ -82,7 +92,7 @@ fun TransferRow(
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title(transfer), style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(rowTitle, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(10.dp))
@@ -104,25 +114,26 @@ fun TransferSheet(
     onDismiss: () -> Unit,
 ) {
     val c = LedgerTheme.colors
+    val context = LocalContext.current
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text(title(transfer), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(title(context, transfer), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(8.dp))
             MoneyText(
                 signed(transfer), currency, MaterialTheme.typography.displayLarge, color = c.ink, mutedColor = c.meta, display = true,
                 sign = if (transfer.kind == TransferKind.ADJUSTMENT) SignMode.ALWAYS else SignMode.NONE,
             )
             Spacer(Modifier.height(8.dp))
-            Text(route(transfer, fromName, toName), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+            Text(route(context, transfer, fromName, toName), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
             Text(LocalDate.ofEpochDay(transfer.dateEpochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), style = MaterialTheme.typography.bodyMedium, color = c.meta)
             Spacer(Modifier.height(10.dp))
             Text(
-                "Transfers and adjustments move money between accounts. They never count as income or spending.",
+                stringResource(R.string.transfer_explainer),
                 style = MaterialTheme.typography.bodySmall, color = c.meta,
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                "Delete",
+                stringResource(R.string.common_delete),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.expense,
                 modifier = Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).clickable(role = Role.Button, onClick = onDelete).padding(horizontal = 16.dp, vertical = 12.dp),

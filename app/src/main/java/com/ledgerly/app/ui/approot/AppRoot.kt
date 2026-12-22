@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -51,12 +52,21 @@ import com.ledgerly.app.ui.screens.settings.SettingsScreen
 import com.ledgerly.app.ui.screens.stats.StatsScreen
 import kotlinx.coroutines.launch
 
-private val TABS = listOf(
-    TabItem("home", "Home", R.drawable.ph_house_regular, R.drawable.ph_house_fill),
-    TabItem("history?cat={cat}", "Activity", R.drawable.ph_receipt_regular, R.drawable.ph_receipt_fill),
-    TabItem("budgets", "Budgets", R.drawable.ph_piggy_bank_regular, R.drawable.ph_piggy_bank_fill),
-    TabItem("stats", "Insights", R.drawable.ph_chart_donut_regular, R.drawable.ph_chart_donut_fill),
-)
+@Composable
+private fun rememberTabs(): List<TabItem> {
+    val home = stringResource(R.string.app_tab_home)
+    val activity = stringResource(R.string.app_tab_activity)
+    val budgets = stringResource(R.string.app_tab_budgets)
+    val insights = stringResource(R.string.app_tab_insights)
+    return remember(home, activity, budgets, insights) {
+        listOf(
+            TabItem("home", home, R.drawable.ph_house_regular, R.drawable.ph_house_fill),
+            TabItem("history?cat={cat}", activity, R.drawable.ph_receipt_regular, R.drawable.ph_receipt_fill),
+            TabItem("budgets", budgets, R.drawable.ph_piggy_bank_regular, R.drawable.ph_piggy_bank_fill),
+            TabItem("stats", insights, R.drawable.ph_chart_donut_regular, R.drawable.ph_chart_donut_fill),
+        )
+    }
+}
 
 @Composable
 fun LedgerlyAppRoot(
@@ -88,6 +98,14 @@ fun MainScaffold(
     val currentRoute = backStackEntry?.destination?.route
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val tabs = rememberTabs()
+    val updateReadyMsg = stringResource(R.string.app_update_ready)
+    val restartLabel = stringResource(R.string.app_update_restart)
+    val txUpdatedMsg = stringResource(R.string.app_transaction_updated)
+    val txAddedMsg = stringResource(R.string.app_transaction_added)
+    val txDeletedMsg = stringResource(R.string.common_transaction_deleted)
+    val undoLabel = stringResource(R.string.common_undo)
+    val savedAddNextMsg = stringResource(R.string.app_saved_add_next)
 
     var sheetEditTx by remember { mutableStateOf<TransactionWithCategory?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
@@ -113,8 +131,8 @@ fun MainScaffold(
     androidx.compose.runtime.LaunchedEffect(updateReady) {
         if (updateReady) {
             val result = updateHostState.showSnackbar(
-                message = "An update is ready",
-                actionLabel = "Restart",
+                message = updateReadyMsg,
+                actionLabel = restartLabel,
                 withDismissAction = true,
                 duration = SnackbarDuration.Indefinite,
             )
@@ -130,7 +148,7 @@ fun MainScaffold(
     fun notifySaved() {
         scope.launch {
             snackbarHostState.showSnackbar(
-                if (sheetEditTx != null) "Transaction updated" else "Transaction added",
+                if (sheetEditTx != null) txUpdatedMsg else txAddedMsg,
             )
         }
     }
@@ -151,7 +169,7 @@ fun MainScaffold(
         bottomBar = {
             if (currentRoute !in setOf("settings", "accounts", "recurring", "debts", "goals", "pro") && currentRoute?.startsWith("tx/") != true) {
                 FloatingTabBar(
-                    tabs = TABS,
+                    tabs = tabs,
                     currentRoute = currentRoute,
                     onSelect = { tab ->
                         navController.navigate(tab.route.substringBefore("?")) {
@@ -255,8 +273,8 @@ fun MainScaffold(
             editing = sheetEditTx,
             onDismiss = { showAddSheet = false },
             onSaved = { notifySaved() },
-            onDeleted = { deleted -> snack("Transaction deleted", "Undo") { vm.restoreTransaction(deleted.transaction) } },
-            onSavedAnother = { snack("Saved. Add the next one.") },
+            onDeleted = { deleted -> snack(txDeletedMsg, undoLabel) { vm.restoreTransaction(deleted.transaction) } },
+            onSavedAnother = { snack(savedAddNextMsg) },
         )
     }
 }

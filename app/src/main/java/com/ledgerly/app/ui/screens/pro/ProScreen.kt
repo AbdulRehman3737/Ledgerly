@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -56,13 +58,13 @@ import com.ledgerly.app.ui.theme.LedgerTheme
 import kotlinx.coroutines.launch
 
 /** Everything Ledgerly Pro adds. The free app keeps every core feature without limits. */
-enum class ProFeature(@DrawableRes val icon: Int, val title: String, val line: String) {
-    WIDGETS(R.drawable.ph_device_mobile_duotone, "Home-screen widgets", "This month's spending and quick add, right on your home screen."),
-    CURRENCIES(R.drawable.ph_globe_regular, "Multiple currencies", "Accounts in other currencies, converted at your own rates."),
-    RECEIPTS(R.drawable.ph_receipt_duotone, "Receipt photos", "Attach a photo to any entry. Stored only on this phone."),
-    DEBTS_GOALS(R.drawable.ph_hand_coins_duotone, "Debts and goals", "Who owes whom, partial payments, and savings targets that keep you on track."),
-    INSIGHTS(R.drawable.ph_chart_line_up_duotone, "Deeper insights and recaps", "Every \"For you\" card, plus a shareable monthly recap image."),
-    AUTO_BACKUP(R.drawable.ph_cloud_duotone, "Daily auto-backup", "A fresh copy in a folder you choose every day, optionally encrypted."),
+enum class ProFeature(@DrawableRes val icon: Int, @StringRes val title: Int, @StringRes val line: Int) {
+    WIDGETS(R.drawable.ph_device_mobile_duotone, R.string.pro_feature_widgets_title, R.string.pro_feature_widgets_line),
+    CURRENCIES(R.drawable.ph_globe_regular, R.string.pro_feature_currencies_title, R.string.pro_feature_currencies_line),
+    RECEIPTS(R.drawable.ph_receipt_duotone, R.string.pro_feature_receipts_title, R.string.pro_feature_receipts_line),
+    DEBTS_GOALS(R.drawable.ph_hand_coins_duotone, R.string.pro_feature_debts_goals_title, R.string.pro_feature_debts_goals_line),
+    INSIGHTS(R.drawable.ph_chart_line_up_duotone, R.string.pro_feature_insights_title, R.string.pro_feature_insights_line),
+    AUTO_BACKUP(R.drawable.ph_cloud_duotone, R.string.pro_feature_auto_backup_title, R.string.pro_feature_auto_backup_line),
 }
 
 fun Context.findActivity(): Activity? {
@@ -79,7 +81,7 @@ fun Context.findActivity(): Activity? {
 fun ProBadge(modifier: Modifier = Modifier) {
     val c = LedgerTheme.colors
     Text(
-        "Pro",
+        stringResource(R.string.pro_badge),
         style = MaterialTheme.typography.labelSmall,
         color = c.ink,
         modifier = modifier
@@ -95,9 +97,9 @@ fun ProScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val c = LedgerTheme.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+            CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
             Spacer(Modifier.width(14.dp))
-            Text("Ledgerly Pro", style = MaterialTheme.typography.displaySmall, color = c.ink)
+            Text(stringResource(R.string.common_ledgerly_pro), style = MaterialTheme.typography.displaySmall, color = c.ink)
         }
         ProContent(vm, highlight = null, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp))
     }
@@ -156,16 +158,16 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
             Spacer(Modifier.height(10.dp))
             Text(
                 when {
-                    isPro -> "Pro is unlocked. Thank you."
-                    highlight != null -> highlight.title + " is part of Ledgerly Pro"
-                    else -> "One purchase. Yours for good."
+                    isPro -> stringResource(R.string.pro_unlocked_thanks)
+                    highlight != null -> stringResource(R.string.pro_feature_is_part, stringResource(highlight.title))
+                    else -> stringResource(R.string.pro_one_purchase)
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 color = c.onHero,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "No subscription, no account, no ads, no tracking. Everything you have today stays free.",
+                stringResource(R.string.pro_no_subscription),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.heroMuted,
             )
@@ -182,7 +184,7 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
         Spacer(Modifier.height(20.dp))
         if (isPro) {
             Text(
-                "Every Pro feature is on. Restoring on a new phone happens automatically with the same Google account.",
+                stringResource(R.string.pro_all_on),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.secondary,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -190,14 +192,14 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
         } else {
             if (pending) {
                 Text(
-                    "Your purchase is pending. Pro unlocks as soon as Google Play confirms the payment.",
+                    stringResource(R.string.pro_pending),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.warning,
                     modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 12.dp),
                 )
             }
             PrimaryButton(
-                text = price?.let { "Unlock Pro for $it" } ?: "Unlock Pro",
+                text = price?.let { stringResource(R.string.pro_unlock_for, it) } ?: stringResource(R.string.pro_unlock),
                 enabled = !busy && !pending,
                 onClick = {
                     val activity = context.findActivity() ?: return@PrimaryButton
@@ -209,7 +211,7 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
                 },
             )
             Text(
-                "One-time purchase through Google Play" + (price?.let { " · $it" } ?: ""),
+                price?.let { stringResource(R.string.pro_one_time_price, it) } ?: stringResource(R.string.pro_one_time),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.meta,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -218,7 +220,7 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Restore purchase",
+            stringResource(R.string.pro_restore),
             style = MaterialTheme.typography.labelLarge,
             color = c.secondary,
             modifier = Modifier
@@ -242,7 +244,7 @@ fun ProContent(vm: LedgerViewModel, highlight: ProFeature?, modifier: Modifier =
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Debug build: pretend Pro is unlocked", style = MaterialTheme.typography.bodySmall, color = c.secondary, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.pro_debug_toggle), style = MaterialTheme.typography.bodySmall, color = c.secondary, modifier = Modifier.weight(1f))
                 Switch(
                     checked = debug,
                     onCheckedChange = { vm.setProDebugOverride(it) },
@@ -268,13 +270,13 @@ private fun FeatureRow(f: ProFeature, highlighted: Boolean, unlocked: Boolean) {
         Icon(ImageVector.vectorResource(f.icon), null, tint = if (highlighted) c.pine else c.secondary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(f.title, style = MaterialTheme.typography.titleSmall, color = c.ink)
-            Text(f.line, style = MaterialTheme.typography.bodySmall, color = c.meta)
+            Text(stringResource(f.title), style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(stringResource(f.line), style = MaterialTheme.typography.bodySmall, color = c.meta)
         }
         if (unlocked) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), "Included", tint = c.income, modifier = Modifier.size(18.dp))
+                Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), stringResource(R.string.pro_included), tint = c.income, modifier = Modifier.size(18.dp))
             }
         }
     }

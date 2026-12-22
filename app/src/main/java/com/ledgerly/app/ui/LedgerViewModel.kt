@@ -319,9 +319,9 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         try {
             Result.success(com.ledgerly.app.data.export.BackupCrypto.decrypt(raw, passphrase))
         } catch (e: com.ledgerly.app.data.export.BackupCrypto.WrongPassphraseException) {
-            Result.failure(Exception("That passphrase doesn't open this backup. Check it and try again."))
+            Result.failure(Exception(getApplication<Application>().getString(com.ledgerly.app.R.string.vm_wrong_passphrase)))
         } catch (e: Exception) {
-            Result.failure(Exception(e.message ?: "This backup couldn't be opened."))
+            Result.failure(Exception(e.message ?: getApplication<Application>().getString(com.ledgerly.app.R.string.vm_backup_open_failed)))
         } finally {
             passphrase.fill(' ')
         }

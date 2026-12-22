@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,10 +102,10 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
                 ResultView(done, onDone = onDismiss)
                 return@Column
             }
-            Text("Import a statement", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.csv_title), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Tell Ledgerly which column is which. Nothing is added until you tap Import.",
+                stringResource(R.string.csv_intro),
                 style = MaterialTheme.typography.bodySmall, color = c.meta,
             )
             Spacer(Modifier.height(16.dp))
@@ -111,18 +113,18 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             Spacer(Modifier.height(18.dp))
 
             ListGroup {
-                SwitchRow("First row is a header", table.hasHeader) { on ->
+                SwitchRow(stringResource(R.string.csv_first_row_header), table.hasHeader) { on ->
                     table = table.copy(hasHeader = on)
                     mapping = CsvImport.guessMapping(table, dayFirst).withDecimalDefault()
                     split = mapping.usesDebitCredit
                 }
                 LedgerRule(startInset = 16.dp)
-                ColumnPicker("Date", table, mapping.date, optional = false) { mapping = mapping.copy(date = it ?: 0) }
+                ColumnPicker(stringResource(R.string.common_date), table, mapping.date, optional = false) { mapping = mapping.copy(date = it ?: 0) }
             }
 
             Spacer(Modifier.height(14.dp))
             SegmentedControl(
-                options = listOf("One amount column", "Money in and out"),
+                options = listOf(stringResource(R.string.csv_one_amount), stringResource(R.string.csv_money_in_out)),
                 selectedIndex = if (split) 1 else 0,
                 onSelect = { i ->
                     if ((i == 1) == split) return@SegmentedControl
@@ -134,44 +136,44 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             Spacer(Modifier.height(10.dp))
             ListGroup {
                 if (split) {
-                    ColumnPicker("Money out", table, mapping.debit, optional = true) { mapping = mapping.copy(debit = it) }
+                    ColumnPicker(stringResource(R.string.common_money_out), table, mapping.debit, optional = true) { mapping = mapping.copy(debit = it) }
                     LedgerRule(startInset = 16.dp)
-                    ColumnPicker("Money in", table, mapping.credit, optional = true) { mapping = mapping.copy(credit = it) }
+                    ColumnPicker(stringResource(R.string.common_money_in), table, mapping.credit, optional = true) { mapping = mapping.copy(credit = it) }
                 } else {
-                    ColumnPicker("Amount", table, mapping.amount, optional = false) { mapping = mapping.copy(amount = it) }
+                    ColumnPicker(stringResource(R.string.csv_amount), table, mapping.amount, optional = false) { mapping = mapping.copy(amount = it) }
                 }
                 LedgerRule(startInset = 16.dp)
-                ColumnPicker("Description", table, mapping.note, optional = true) { mapping = mapping.copy(note = it) }
+                ColumnPicker(stringResource(R.string.csv_description), table, mapping.note, optional = true) { mapping = mapping.copy(note = it) }
                 LedgerRule(startInset = 16.dp)
-                ColumnPicker("Category", table, mapping.category, optional = true) { mapping = mapping.copy(category = it) }
+                ColumnPicker(stringResource(R.string.common_category), table, mapping.category, optional = true) { mapping = mapping.copy(category = it) }
                 LedgerRule(startInset = 16.dp)
-                ColumnPicker("Account", table, mapping.account, optional = true) { mapping = mapping.copy(account = it) }
+                ColumnPicker(stringResource(R.string.common_account), table, mapping.account, optional = true) { mapping = mapping.copy(account = it) }
             }
 
             Spacer(Modifier.height(14.dp))
             ListGroup {
                 ChoiceRow(
-                    "Date format",
-                    mapping.dateFormat.label + if (mapping.dateFormat == detectedFormat) " · detected" else "",
-                    CsvImport.DateFormat.entries.map { it.label + if (it == detectedFormat) " · detected" else "" },
+                    stringResource(R.string.csv_date_format),
+                    if (mapping.dateFormat == detectedFormat) stringResource(R.string.csv_detected, mapping.dateFormat.label) else mapping.dateFormat.label,
+                    CsvImport.DateFormat.entries.map { if (it == detectedFormat) stringResource(R.string.csv_detected, it.label) else it.label },
                 ) { mapping = mapping.copy(dateFormat = CsvImport.DateFormat.entries[it]) }
                 LedgerRule(startInset = 16.dp)
                 ChoiceRow(
-                    "Into account",
-                    target?.name ?: "Main account",
+                    stringResource(R.string.csv_into_account),
+                    target?.name ?: stringResource(R.string.csv_main_account),
                     activeAccounts.map { it.name },
                 ) { targetAccount = activeAccounts[it].id }
             }
             if (mapping.account != null) {
                 Text(
-                    "Rows with an account name go to that account; new names become new accounts.",
+                    stringResource(R.string.csv_account_note),
                     style = MaterialTheme.typography.bodySmall, color = c.meta,
                     modifier = Modifier.padding(start = 4.dp, top = 6.dp),
                 )
             }
 
             Spacer(Modifier.height(18.dp))
-            Label("Decimal mark")
+            Label(stringResource(R.string.csv_decimal_mark))
             SegmentedControl(
                 options = listOf("1,234.56", "1.234,56"),
                 selectedIndex = if (mapping.decimalComma == true) 1 else 0,
@@ -179,14 +181,14 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             )
             if (!split) {
                 Spacer(Modifier.height(14.dp))
-                Label("Spending shows as")
+                Label(stringResource(R.string.csv_spending_shows_as))
                 SegmentedControl(
-                    options = listOf("Negative", "Positive"),
+                    options = listOf(stringResource(R.string.csv_negative), stringResource(R.string.csv_positive)),
                     selectedIndex = if (mapping.negativeIsExpense) 0 else 1,
                     onSelect = { mapping = mapping.copy(negativeIsExpense = it == 0) },
                 )
                 Text(
-                    "Bank statements usually show spending as negative; card statements often as positive.",
+                    stringResource(R.string.csv_sign_note),
                     style = MaterialTheme.typography.bodySmall, color = c.meta,
                     modifier = Modifier.padding(start = 4.dp, top = 6.dp),
                 )
@@ -196,11 +198,11 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             val m = mapped
             val ready = m?.rows?.size ?: 0
             val summary = when {
-                !mapping.isComplete -> "Choose the date and amount columns to continue."
-                m == null -> "Reading rows…"
-                ready == 0 -> "No rows can be read with these settings. Check the date format and columns."
-                m.skipped == 0 -> "$ready ${if (ready == 1) "row is" else "rows are"} ready."
-                else -> "$ready ready · ${m.skipped} will be skipped"
+                !mapping.isComplete -> stringResource(R.string.csv_choose_columns)
+                m == null -> stringResource(R.string.csv_reading_rows)
+                ready == 0 -> stringResource(R.string.csv_no_rows)
+                m.skipped == 0 -> pluralStringResource(R.plurals.csv_rows_ready, ready, ready)
+                else -> stringResource(R.string.csv_ready_skipped, ready, m.skipped)
             }
             Text(summary, style = MaterialTheme.typography.bodySmall, color = c.secondary, modifier = Modifier.padding(horizontal = 4.dp))
             m?.warnings?.firstOrNull()?.let {
@@ -208,9 +210,11 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             }
             m?.rows?.firstOrNull()?.let { r ->
                 Text(
-                    "First: " + LocalDate.ofEpochDay(r.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) +
-                        " · " + (if (r.type == TxType.EXPENSE) "spent " else "received ") + Money.format(r.amountMinor, currency) +
-                        (if (r.note.isNotBlank()) " · " + r.note else ""),
+                    stringResource(
+                        if (r.type == TxType.EXPENSE) R.string.csv_first_spent else R.string.csv_first_received,
+                        LocalDate.ofEpochDay(r.dateEpochDay).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())),
+                        Money.format(r.amountMinor, currency),
+                    ) + (if (r.note.isNotBlank()) " · " + r.note else ""),
                     style = MaterialTheme.typography.bodySmall, color = c.meta, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp),
                 )
@@ -218,9 +222,9 @@ fun CsvImportSheet(vm: LedgerViewModel, initial: CsvImport.CsvTable, onDismiss: 
             Spacer(Modifier.height(14.dp))
             PrimaryButton(
                 text = when {
-                    busy -> "Importing…"
-                    ready > 0 -> "Import $ready ${if (ready == 1) "transaction" else "transactions"}"
-                    else -> "Import"
+                    busy -> stringResource(R.string.csv_importing)
+                    ready > 0 -> pluralStringResource(R.plurals.csv_import_count, ready, ready)
+                    else -> stringResource(R.string.csv_import)
                 },
                 enabled = !busy && ready > 0,
                 onClick = {
@@ -245,28 +249,28 @@ private fun firstFreeColumn(table: CsvImport.CsvTable, m: CsvImport.Mapping): In
 @Composable
 private fun ResultView(report: CsvImportReport, onDone: () -> Unit) {
     val c = LedgerTheme.colors
-    Text(if (report.imported > 0) "Imported" else "Nothing new", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+    Text(if (report.imported > 0) stringResource(R.string.csv_imported) else stringResource(R.string.csv_nothing_new), style = MaterialTheme.typography.headlineMedium, color = c.ink)
     Spacer(Modifier.height(6.dp))
     Text(report.message, style = MaterialTheme.typography.bodyMedium, color = c.secondary)
     if (report.addedCategories > 0) {
         Text(
-            if (report.addedCategories == 1) "1 new category was added." else "${report.addedCategories} new categories were added.",
+            pluralStringResource(R.plurals.csv_new_categories, report.addedCategories, report.addedCategories),
             style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 4.dp),
         )
     }
     if (report.warnings.isNotEmpty()) {
         Spacer(Modifier.height(14.dp))
-        Label("Skipped rows")
+        Label(stringResource(R.string.csv_skipped_rows))
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.fill).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             report.warnings.take(40).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.secondary) }
-            if (report.warnings.size > 40) Text("…and ${report.warnings.size - 40} more", style = MaterialTheme.typography.bodySmall, color = c.meta)
+            if (report.warnings.size > 40) Text(pluralStringResource(R.plurals.csv_and_more, report.warnings.size - 40, report.warnings.size - 40), style = MaterialTheme.typography.bodySmall, color = c.meta)
         }
     }
     Spacer(Modifier.height(18.dp))
-    PrimaryButton("Done", onClick = onDone)
+    PrimaryButton(stringResource(R.string.csv_done), onClick = onDone)
 }
 
 @Composable
@@ -281,14 +285,21 @@ private fun Label(text: String) {
 @Composable
 private fun PreviewTable(table: CsvImport.CsvTable, m: CsvImport.Mapping) {
     val c = LedgerTheme.colors
+    val dateLabel = stringResource(R.string.common_date)
+    val amountLabel = stringResource(R.string.csv_amount)
+    val moneyOutLabel = stringResource(R.string.common_money_out)
+    val moneyInLabel = stringResource(R.string.common_money_in)
+    val descriptionLabel = stringResource(R.string.csv_description)
+    val categoryLabel = stringResource(R.string.common_category)
+    val accountLabel = stringResource(R.string.common_account)
     val roles = buildMap {
-        put(m.date, "Date")
-        m.amount?.let { if (!m.usesDebitCredit) put(it, "Amount") }
-        m.debit?.let { put(it, "Money out") }
-        m.credit?.let { put(it, "Money in") }
-        m.note?.let { put(it, "Description") }
-        m.category?.let { put(it, "Category") }
-        m.account?.let { put(it, "Account") }
+        put(m.date, dateLabel)
+        m.amount?.let { if (!m.usesDebitCredit) put(it, amountLabel) }
+        m.debit?.let { put(it, moneyOutLabel) }
+        m.credit?.let { put(it, moneyInLabel) }
+        m.note?.let { put(it, descriptionLabel) }
+        m.category?.let { put(it, categoryLabel) }
+        m.account?.let { put(it, accountLabel) }
     }
     val rows = table.dataRows.take(5).map { it.second }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.fill)) {
@@ -317,8 +328,9 @@ private fun PreviewTable(table: CsvImport.CsvTable, m: CsvImport.Mapping) {
         }
     }
     val total = table.dataRows.size
+    val inFile = pluralStringResource(R.plurals.csv_rows_in_file, total, total)
     Text(
-        "$total ${if (total == 1) "row" else "rows"} in the file" + if (total > 5) " · showing the first 5" else "",
+        if (total > 5) stringResource(R.string.csv_showing_first_5, inFile) else inFile,
         style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(start = 4.dp, top = 6.dp),
     )
 }
@@ -345,14 +357,15 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
 @Composable
 private fun ColumnPicker(title: String, table: CsvImport.CsvTable, selected: Int?, optional: Boolean, onSelect: (Int?) -> Unit) {
     val first = table.dataRows.firstOrNull()?.second
+    val none = stringResource(R.string.csv_none)
     val options = buildList {
-        if (optional) add("None")
+        if (optional) add(none)
         for (i in 0 until table.columnCount) {
             val sample = first?.getOrNull(i)?.takeIf { it.isNotBlank() }
             add(table.columnLabel(i) + (sample?.let { " — $it" } ?: ""))
         }
     }
-    val value = if (selected == null || selected < 0) (if (optional) "None" else "Choose") else table.columnLabel(selected)
+    val value = if (selected == null || selected < 0) (if (optional) none else stringResource(R.string.csv_choose)) else table.columnLabel(selected)
     ChoiceRow(title, value, options) { i -> onSelect(if (optional) (if (i == 0) null else i - 1) else i) }
 }
 

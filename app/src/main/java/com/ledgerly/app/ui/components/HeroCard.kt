@@ -1,5 +1,6 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -207,7 +208,7 @@ fun PaceChart(
     val haptics = LocalHapticFeedback.current
     val maxValue = maxOf(thisMonth.maxOrNull() ?: 0L, lastMonth.maxOrNull() ?: 0L, 1L).toFloat()
     val total = thisMonth.lastOrNull() ?: 0L
-    val summary = "Spending pace: ${MoneyFormatter.format(total, currency)} so far, over ${thisMonth.size} of $daysInMonth days."
+    val summary = stringResource(R.string.hero_pace_summary, MoneyFormatter.format(total, currency), thisMonth.size, daysInMonth)
 
     Box(modifier.semantics { contentDescription = summary }) {
         Canvas(
@@ -286,7 +287,7 @@ fun PaceChart(
             val idx = i.coerceIn(0, (thisMonth.size - 1).coerceAtLeast(0))
             val value = thisMonth.getOrNull(idx) ?: 0L
             Text(
-                "Day ${idx + 1} · ${MoneyFormatter.format(value, currency)}",
+                stringResource(R.string.hero_pace_scrub_day, idx + 1, MoneyFormatter.format(value, currency)),
                 style = MaterialTheme.typography.labelMedium,
                 color = LedgerTheme.colors.heroBottom,
                 modifier = Modifier

@@ -1,4 +1,6 @@
 package com.ledgerly.app.ui.components
+import androidx.compose.ui.res.stringResource
+import com.ledgerly.app.R
 import androidx.compose.ui.res.vectorResource
 
 import androidx.compose.animation.animateColorAsState
@@ -59,7 +61,7 @@ fun TypeSegmented(
     darkTheme: Boolean = false,
 ) {
     SegmentedControl(
-        options = listOf("Expense", "Income"),
+        options = listOf(stringResource(R.string.common_expense), stringResource(R.string.common_income)),
         selectedIndex = if (selected == TxType.EXPENSE) 0 else 1,
         onSelect = { onChange(if (it == 0) TxType.EXPENSE else TxType.INCOME) },
         modifier = modifier,

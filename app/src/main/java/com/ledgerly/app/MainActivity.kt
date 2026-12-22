@@ -143,8 +143,8 @@ class MainActivity : FragmentActivity() {
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Ledgerly")
-                .setSubtitle("Your ledger is private")
+                .setTitle(getString(R.string.main_unlock_title))
+                .setSubtitle(getString(R.string.main_unlock_subtitle))
                 .setAllowedAuthenticators(allowed)
                 .build(),
         )

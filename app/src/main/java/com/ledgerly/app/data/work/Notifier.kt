@@ -43,8 +43,8 @@ object Notifier {
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_REMINDERS, "Daily reminder", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_BUDGETS, "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_REMINDERS, context.getString(R.string.notif_channel_reminders), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_BUDGETS, context.getString(R.string.notif_channel_budgets), NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     private fun canPost(context: Context) =
@@ -115,11 +115,12 @@ object Notifier {
             val key = "alerted_${b.id}_${month}_$level"
             if (repo.settingNow(key) == "1") continue
             repo.putSetting(key, "1")
-            val name = b.categoryId?.let { categories[it]?.name } ?: "Overall"
+            val name = b.categoryId?.let { categories[it]?.name } ?: context.getString(R.string.common_overall)
             val left = b.amountMinor - spent
-            val body = if (level == 100) "You've gone over by ${MoneyFormatter.format(-left, currency)} this month."
-            else "${MoneyFormatter.format(left, currency)} left for the rest of ${month.month.name.lowercase().replaceFirstChar { it.uppercase() }}."
-            post(context, CHANNEL_BUDGETS, (b.id * 10 + level / 100).toInt(), "$name budget ${if (level == 100) "is used up" else "is 80% used"}", body, add = false)
+            val body = if (level == 100) context.getString(R.string.notif_budget_over_body, MoneyFormatter.format(-left, currency))
+            else context.getString(R.string.notif_budget_left_body, MoneyFormatter.format(left, currency), month.month.name.lowercase().replaceFirstChar { it.uppercase() })
+            val title = context.getString(if (level == 100) R.string.notif_budget_used_up_title else R.string.notif_budget_80_title, name)
+            post(context, CHANNEL_BUDGETS, (b.id * 10 + level / 100).toInt(), title, body, add = false)
         }
     }
 }
@@ -132,7 +133,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val today = LocalDate.now().toEpochDay()
         val loggedToday = repo.transactions.first().any { it.transaction.dateEpochDay == today }
         if (!loggedToday) {
-            Notifier.post(applicationContext, Notifier.CHANNEL_REMINDERS, 1, "Anything to log today?", "Tap to add an expense in a few seconds.", add = true)
+            Notifier.post(applicationContext, Notifier.CHANNEL_REMINDERS, 1, applicationContext.getString(R.string.notif_reminder_title), applicationContext.getString(R.string.notif_reminder_body), add = true)
         }
         return Result.success()
     }

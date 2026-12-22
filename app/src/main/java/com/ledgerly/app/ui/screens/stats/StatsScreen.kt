@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,7 +106,7 @@ fun StatsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Insights", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.stats_title), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
                 PeriodPill(periodLabel, onClick = { showPeriodSheet = true })
             }
         }
@@ -112,17 +114,17 @@ fun StatsScreen(
             item {
                 EmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ph_chart_donut_regular),
-                    title = "Insights need a few entries",
-                    message = "Add some transactions and your spending patterns appear here.",
+                    title = stringResource(R.string.stats_empty_title),
+                    message = stringResource(R.string.stats_empty_message),
                 )
             }
             return@LazyColumn
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryTile("Spent", MoneyFormatter.compact(spent, currency), Modifier.weight(1f))
-                SummaryTile("Earned", MoneyFormatter.compact(earned, currency), Modifier.weight(1f), valueColor = c.income)
-                SummaryTile("Saved", savedPct?.let { "$it%" } ?: "—", Modifier.weight(1f), valueColor = if ((savedPct ?: 0) < 0) c.expense else c.ink)
+                SummaryTile(stringResource(R.string.common_spent), MoneyFormatter.compact(spent, currency), Modifier.weight(1f))
+                SummaryTile(stringResource(R.string.common_earned), MoneyFormatter.compact(earned, currency), Modifier.weight(1f), valueColor = c.income)
+                SummaryTile(stringResource(R.string.stats_saved), savedPct?.let { "$it%" } ?: "—", Modifier.weight(1f), valueColor = if ((savedPct ?: 0) < 0) c.expense else c.ink)
             }
         }
 
@@ -130,14 +132,14 @@ fun StatsScreen(
         if (periodType == PeriodType.THIS_MONTH && insights.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("For you", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.stats_for_you), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     // Free shows the top card (the same one Home shows); Pro shows them all.
                     insights.take(if (isPro) 4 else 1).forEach { com.ledgerly.app.ui.components.InsightCard(it) }
                     val more = insights.take(4).size - 1
                     if (!isPro && more > 0) {
                         com.ledgerly.app.ui.screens.pro.ProTeaser(
-                            title = if (more == 1) "1 more insight this month" else "$more more insights this month",
-                            line = "See every card and share a monthly recap with Ledgerly Pro.",
+                            title = pluralStringResource(R.plurals.stats_more_insights, more, more),
+                            line = stringResource(R.string.stats_pro_teaser_line),
                             onClick = { gate.show(com.ledgerly.app.ui.screens.pro.ProFeature.INSIGHTS) },
                         )
                     }
@@ -146,7 +148,7 @@ fun StatsScreen(
         }
         item {
             Text(
-                "Share " + YearMonth.from(period.start).format(DateTimeFormatter.ofPattern("MMMM")) + " recap" + if (isPro) "" else " · Pro",
+                stringResource(if (isPro) R.string.stats_share_recap else R.string.stats_share_recap_pro, YearMonth.from(period.start).format(DateTimeFormatter.ofPattern("MMMM"))),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.secondary,
                 modifier = Modifier.padding(top = 14.dp).clip(CircleShape).clickable { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.INSIGHTS) { showRecap = true } }.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -160,9 +162,9 @@ fun StatsScreen(
                 val isCurrent = month == YearMonth.now()
                 val through = if (isCurrent) LocalDate.now().dayOfMonth else month.lengthOfMonth()
                 Column(Modifier.padding(top = 28.dp)) {
-                    SectionHeader("Spending pace", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.stats_spending_pace), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     Column(Modifier.fillMaxWidth().ledgerCard().padding(16.dp)) {
-                        Text("Cumulative spend vs ${month.minusMonths(1).format(DateTimeFormatter.ofPattern("MMMM"))}", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                        Text(stringResource(R.string.stats_cumulative_vs, month.minusMonths(1).format(DateTimeFormatter.ofPattern("MMMM"))), style = MaterialTheme.typography.bodySmall, color = c.meta)
                         Spacer(Modifier.height(12.dp))
                         PaceChart(
                             thisMonth = Statistics.cumulativeDaily(txs, TxType.EXPENSE, month, through),
@@ -180,7 +182,7 @@ fun StatsScreen(
 
         item {
             Column(Modifier.padding(top = 28.dp)) {
-                SectionHeader("Income and expenses", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                SectionHeader(stringResource(R.string.stats_income_and_expenses), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                 Column(Modifier.fillMaxWidth().ledgerCard().padding(16.dp)) {
                     IncomeExpenseBars(buckets, currency)
                 }
@@ -190,7 +192,7 @@ fun StatsScreen(
         if (expenseCats.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 28.dp)) {
-                    SectionHeader("Spending by category", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.stats_spending_by_category), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     CategoryBreakdown(expenseCats, spent, currency, selectedSlice, { selectedSlice = it }, onOpenCategory)
                 }
             }
@@ -198,7 +200,7 @@ fun StatsScreen(
         if (incomeCats.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 28.dp)) {
-                    SectionHeader("Income by category", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.stats_income_by_category), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     CategoryList(incomeCats, earned, currency, onOpenCategory)
                 }
             }
@@ -254,15 +256,16 @@ private fun CategoryBreakdown(
     val c = LedgerTheme.colors
     val top = stats.take(6)
     val rest = stats.drop(6).sumOf { it.amountMinor }
+    val otherLabel = stringResource(R.string.stats_other)
     val slices = top.map { DonutSlice(categoryColor(it.category.colorArgb), it.amountMinor.toFloat(), it.category.name) } +
-        if (rest > 0) listOf(DonutSlice(c.meta, rest.toFloat(), "Other")) else emptyList()
+        if (rest > 0) listOf(DonutSlice(c.meta, rest.toFloat(), otherLabel)) else emptyList()
     Column(Modifier.fillMaxWidth().ledgerCard().padding(vertical = 16.dp)) {
         val sel = selected?.let { top.getOrNull(it) }
         DonutChart(
             slices = slices,
             size = 168.dp,
             stroke = 16.dp,
-            centerLabel = sel?.category?.name ?: "Total",
+            centerLabel = sel?.category?.name ?: stringResource(R.string.stats_total),
             centerValue = MoneyFormatter.compact(sel?.amountMinor ?: total, currency),
             selected = selected,
             onSelect = onSelect,
@@ -291,10 +294,11 @@ private fun CategoryLine(stat: CatStat, total: Long, currency: CurrencyInfo, hig
     val c = LedgerTheme.colors
     val color = categoryColor(stat.category.colorArgb)
     val share = if (total > 0) stat.amountMinor.toFloat() / total else 0f
+    val showLabel = stringResource(R.string.stats_show_category_transactions, stat.category.name)
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "Show ${stat.category.name} transactions", onClick = onClick)
+            .clickable(onClickLabel = showLabel, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -328,12 +332,12 @@ private fun PeriodTypeSheet(
     var pickEnd by remember { mutableStateOf(false) }
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Period", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.stats_period), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(12.dp))
             PeriodType.entries.forEach { t ->
                 val active = t == selected
                 Text(
-                    if (t == PeriodType.CUSTOM) "Custom range…" else t.displayName,
+                    if (t == PeriodType.CUSTOM) stringResource(R.string.stats_custom_range) else t.displayName,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (active) c.onAction else c.ink,
                     modifier = Modifier

@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -88,19 +89,19 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
                 Spacer(Modifier.width(14.dp))
-                Text("Debts", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), "New debt", { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
+                Text(stringResource(R.string.common_debts), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                CircleIconButton(ImageVector.vectorResource(R.drawable.ph_plus_regular), stringResource(R.string.debts_new_debt), { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } })
             }
         }
         if (debts.isEmpty()) {
             item {
                 EmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ph_hand_coins_duotone),
-                    title = "Keep friends and money friendly",
-                    message = "Track what you lent or borrowed, record partial payments, and see who still owes what.",
-                    actionLabel = if (isPro) "Add a debt" else "Add a debt with Pro",
+                    title = stringResource(R.string.debts_empty_title),
+                    message = stringResource(R.string.debts_empty_message),
+                    actionLabel = if (isPro) stringResource(R.string.debts_add_debt) else stringResource(R.string.debts_add_debt_pro),
                     onAction = { gate.require(com.ledgerly.app.ui.screens.pro.ProFeature.DEBTS_GOALS) { creating = true } },
                 )
             }
@@ -109,18 +110,18 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
         item {
             Row(Modifier.fillMaxWidth().heroSurface().padding(18.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Owed to you", style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
+                    Text(stringResource(R.string.debts_owed_to_you), style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
                     MoneyText(owedToYou, currency, MaterialTheme.typography.titleLarge, color = c.onHero, mutedColor = c.heroMuted)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("You owe", style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
+                    Text(stringResource(R.string.debts_you_owe), style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
                     MoneyText(youOwe, currency, MaterialTheme.typography.titleLarge, color = c.onHero, mutedColor = c.heroMuted)
                 }
             }
         }
         if (openList.isNotEmpty()) item {
             Spacer(Modifier.height(24.dp))
-            SectionHeader("Open", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+            SectionHeader(stringResource(R.string.debts_open), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
             ListGroup {
                 openList.forEachIndexed { i, d ->
                     if (i > 0) LedgerRule(startInset = 68.dp)
@@ -130,7 +131,7 @@ fun DebtsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
         }
         if (settled.isNotEmpty()) item {
             Spacer(Modifier.height(24.dp))
-            SectionHeader("Settled", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+            SectionHeader(stringResource(R.string.debts_settled), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
             ListGroup {
                 settled.forEachIndexed { i, d ->
                     if (i > 0) LedgerRule(startInset = 68.dp)
@@ -166,8 +167,13 @@ private fun DebtRow(d: DebtEntity, payments: List<DebtPaymentEntity>, currency: 
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(d.person, style = MaterialTheme.typography.titleSmall, color = c.ink)
-            val due = d.dueEpochDay?.let { " · due " + LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("d MMM")) }.orEmpty()
-            Text((if (lent) "Owes you" else "You owe") + due, style = MaterialTheme.typography.bodySmall, color = c.meta)
+            val dueDate = d.dueEpochDay?.let { LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("d MMM")) }
+            val status = if (dueDate == null) {
+                if (lent) stringResource(R.string.debts_owes_you) else stringResource(R.string.debts_you_owe)
+            } else {
+                if (lent) stringResource(R.string.debts_owes_you_due, dueDate) else stringResource(R.string.debts_you_owe_due, dueDate)
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = c.meta)
             if (left > 0 && left < d.amountMinor) {
                 Spacer(Modifier.height(6.dp))
                 BudgetBar(1f - left.toFloat() / d.amountMinor, c.pine)
@@ -192,24 +198,24 @@ private fun DebtEditorSheet(currency: CurrencyInfo, onSave: (DebtEntity) -> Unit
     val amount = expr.evaluateMinor(currency.decimals)
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
-            Text("New debt", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.debts_new_debt), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(10.dp))
-            SegmentedControl(listOf("I lent", "I borrowed"), if (lent) 0 else 1, { lent = it == 0 })
+            SegmentedControl(listOf(stringResource(R.string.debts_i_lent), stringResource(R.string.debts_i_borrowed)), if (lent) 0 else 1, { lent = it == 0 })
             Spacer(Modifier.height(10.dp))
-            Field(person, { person = it.take(40) }, "Who? e.g. Ali")
+            Field(person, { person = it.take(40) }, stringResource(R.string.debts_person_placeholder))
             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                 MoneyText(amount ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
             Row {
-                MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dayLabel(date.toEpochDay()), { pick = "date" })
+                MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dayLabel(androidx.compose.ui.platform.LocalContext.current, date.toEpochDay()), { pick = "date" })
                 Spacer(Modifier.width(6.dp))
-                MetaChip(ImageVector.vectorResource(R.drawable.ph_clock_regular), due?.let { "Due " + it.format(DateTimeFormatter.ofPattern("d MMM")) } ?: "Due date", { pick = "due" })
+                MetaChip(ImageVector.vectorResource(R.drawable.ph_clock_regular), due?.let { stringResource(R.string.debts_due, it.format(DateTimeFormatter.ofPattern("d MMM"))) } ?: stringResource(R.string.debts_due_date), { pick = "due" })
             }
             Spacer(Modifier.height(8.dp))
-            Field(note, { note = it.take(80) }, "Note (optional)")
+            Field(note, { note = it.take(80) }, stringResource(R.string.debts_note_placeholder))
             Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
             Spacer(Modifier.height(10.dp))
-            PrimaryButton("Save", {
+            PrimaryButton(stringResource(R.string.debts_save), {
                 val a = amount ?: return@PrimaryButton
                 onSave(
                     DebtEntity(
@@ -247,11 +253,11 @@ private fun DebtDetailSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(debt.person, style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
-                Text("Delete", style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirm = true }.padding(10.dp))
+                Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.labelLarge, color = c.expense, modifier = Modifier.clip(CircleShape).clickable { confirm = true }.padding(10.dp))
             }
             Text(
-                (if (debt.direction == DebtDirection.LENT) "Owes you " else "You owe ") + MoneyFormatter.format(left, currency) +
-                    " of " + MoneyFormatter.format(debt.amountMinor, currency),
+                if (debt.direction == DebtDirection.LENT) stringResource(R.string.debts_owes_you_of, MoneyFormatter.format(left, currency), MoneyFormatter.format(debt.amountMinor, currency))
+                else stringResource(R.string.debts_you_owe_of, MoneyFormatter.format(left, currency), MoneyFormatter.format(debt.amountMinor, currency)),
                 style = MaterialTheme.typography.bodyLarge, color = c.secondary,
             )
             if (debt.note.isNotBlank()) Text(debt.note, style = MaterialTheme.typography.bodyMedium, color = c.meta)
@@ -259,9 +265,9 @@ private fun DebtDetailSheet(
                 Spacer(Modifier.height(10.dp))
                 payments.sortedByDescending { it.dateEpochDay }.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Paid " + dayLabel(p.dateEpochDay), style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.debts_paid, dayLabel(androidx.compose.ui.platform.LocalContext.current, p.dateEpochDay)), style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.weight(1f))
                         Text(MoneyFormatter.format(p.amountMinor, currency), style = LedgerType.rowAmount, color = c.ink)
-                        Text("Undo", style = MaterialTheme.typography.labelMedium, color = c.meta, modifier = Modifier.clip(CircleShape).clickable { onUndoPayment(p) }.padding(8.dp))
+                        Text(stringResource(R.string.common_undo), style = MaterialTheme.typography.labelMedium, color = c.meta, modifier = Modifier.clip(CircleShape).clickable { onUndoPayment(p) }.padding(8.dp))
                     }
                 }
             }
@@ -273,14 +279,14 @@ private fun DebtDetailSheet(
                 Keypad(expr, currency.decimals, currency.decimalSeparator, { raw = it.raw })
                 Spacer(Modifier.height(10.dp))
                 PrimaryButton(
-                    if (raw.isEmpty()) "Settle in full" else "Record payment",
+                    if (raw.isEmpty()) stringResource(R.string.debts_settle_in_full) else stringResource(R.string.debts_record_payment),
                     { onPay(if (raw.isEmpty()) left else minOf(amount ?: 0L, left)); raw = "" },
                     enabled = raw.isEmpty() || ((amount ?: 0L) > 0 && !expr.hasOperator),
                 )
             }
         }
     }
-    if (confirm) ConfirmDialog("Delete this debt?", "Its payment history goes too.", "Delete", onConfirm = onDelete, onDismiss = { confirm = false })
+    if (confirm) ConfirmDialog(stringResource(R.string.debts_delete_title), stringResource(R.string.debts_delete_message), stringResource(R.string.common_delete), onConfirm = onDelete, onDismiss = { confirm = false })
 }
 
 @Composable

@@ -48,6 +48,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -78,11 +82,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-enum class SortMode(val label: String) {
-    NEWEST("Newest first"),
-    OLDEST("Oldest first"),
-    AMOUNT_DESC("Largest first"),
-    AMOUNT_ASC("Smallest first"),
+enum class SortMode(@androidx.annotation.StringRes val label: Int) {
+    NEWEST(R.string.history_sort_newest),
+    OLDEST(R.string.history_sort_oldest),
+    AMOUNT_DESC(R.string.history_sort_largest),
+    AMOUNT_ASC(R.string.history_sort_smallest),
 }
 
 private data class DayGroup(
@@ -191,10 +195,14 @@ fun HistoryScreen(
     val moneyOut = inPeriod.filter { it.transaction.type == TxType.EXPENSE }.sumOf { it.transaction.amountMinor }
     val filterCount = categoryIds.size + (if (sortMode != SortMode.NEWEST) 1 else 0)
 
+    val context = LocalContext.current
+    val txDeletedMsg = stringResource(R.string.common_transaction_deleted)
+    val undoLabel = stringResource(R.string.common_undo)
+
     fun delete(tx: TransactionWithCategory) {
         vm.deleteTransaction(tx.transaction.id)
         val raw = rawById[tx.transaction.id] ?: tx.transaction
-        snack("Transaction deleted", "Undo") { vm.restoreTransaction(raw) }
+        snack(txDeletedMsg, undoLabel) { vm.restoreTransaction(raw) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -205,16 +213,16 @@ fun HistoryScreen(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_x_regular), "Cancel selection", { selection = emptySet() })
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_x_regular), stringResource(R.string.history_cancel_selection), { selection = emptySet() })
                     Spacer(Modifier.width(12.dp))
-                    Text("${selection.size} selected", style = MaterialTheme.typography.titleMedium, color = c.ink, modifier = Modifier.weight(1f))
-                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_tag_regular), "Change category", { showRecategorize = true })
+                    Text(pluralStringResource(R.plurals.history_selected_count, selection.size, selection.size), style = MaterialTheme.typography.titleMedium, color = c.ink, modifier = Modifier.weight(1f))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_tag_regular), stringResource(R.string.history_change_category), { showRecategorize = true })
                     Spacer(Modifier.width(8.dp))
-                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_trash_regular), "Delete selected", {
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_trash_regular), stringResource(R.string.history_delete_selected), {
                         val gone = selection.mapNotNull { rawById[it] }
                         gone.forEach { vm.deleteTransaction(it.id) }
                         selection = emptySet()
-                        snack("${gone.size} deleted", "Undo") { gone.forEach { vm.restoreTransaction(it) } }
+                        snack(context.resources.getQuantityString(R.plurals.history_deleted_count, gone.size, gone.size), undoLabel) { gone.forEach { vm.restoreTransaction(it) } }
                     })
                 }
             } else {
@@ -222,14 +230,14 @@ fun HistoryScreen(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Activity", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
-                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_magnifying_glass_regular), "Search", { searching = !searching; if (!searching) query = "" })
+                    Text(stringResource(R.string.history_title), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_magnifying_glass_regular), stringResource(R.string.history_search), { searching = !searching; if (!searching) query = "" })
                     Spacer(Modifier.width(8.dp))
-                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_sliders_horizontal_regular), "Filter and sort", { showFilterSheet = true }, badge = filterCount > 0)
+                    CircleIconButton(ImageVector.vectorResource(R.drawable.ph_sliders_horizontal_regular), stringResource(R.string.history_filter_and_sort), { showFilterSheet = true }, badge = filterCount > 0)
                     Spacer(Modifier.width(8.dp))
                     CircleIconButton(
                         ImageVector.vectorResource(if (calendar) R.drawable.ph_list_bullets_regular else R.drawable.ph_calendar_blank_regular),
-                        if (calendar) "Show list" else "Show calendar",
+                        if (calendar) stringResource(R.string.history_show_list) else stringResource(R.string.history_show_calendar),
                         { calendar = !calendar; selectedDay = null; if (calendar) allTime = false },
                     )
                 }
@@ -237,7 +245,7 @@ fun HistoryScreen(
         }
 
         AnimatedVisibility(searching) {
-            SearchField(query, { query = it }, "Search notes, categories, amounts", Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+            SearchField(query, { query = it }, stringResource(R.string.history_search_placeholder), Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
         }
 
         LazyColumn(
@@ -247,7 +255,7 @@ fun HistoryScreen(
             item(key = "period") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     PeriodPill(
-                        label = if (allTime) "All time" else month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy")),
+                        label = if (allTime) stringResource(R.string.common_all_time) else month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy")),
                         onClick = { showMonthSheet = true },
                         onPrevious = if (allTime) null else ({ monthKey = month.minusMonths(1).toString(); selectedDay = null }),
                         onNext = if (allTime || month >= YearMonth.now()) null else ({ monthKey = month.plusMonths(1).toString(); selectedDay = null }),
@@ -255,15 +263,19 @@ fun HistoryScreen(
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Column {
-                        Text("Money in", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        Text(stringResource(R.string.common_money_in), style = MaterialTheme.typography.labelMedium, color = c.secondary)
                         Text(MoneyFormatter.format(moneyIn, currency), style = MaterialTheme.typography.titleLarge, color = c.income)
                     }
                     Column {
-                        Text("Money out", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        Text(stringResource(R.string.common_money_out), style = MaterialTheme.typography.labelMedium, color = c.secondary)
                         Text(MoneyFormatter.format(moneyOut, currency), style = MaterialTheme.typography.titleLarge, color = c.ink)
                     }
                 }
-                FilterTabs(if (allTransfers.isNotEmpty()) listOf("All", "Expenses", "Income", "Transfers") else listOf("All", "Expenses", "Income"), typeIndex, { typeIndex = it }, Modifier.padding(bottom = 6.dp))
+                val tabAll = stringResource(R.string.common_all)
+                val tabExpenses = stringResource(R.string.common_expenses)
+                val tabIncome = stringResource(R.string.common_income)
+                val tabTransfers = stringResource(R.string.history_tab_transfers)
+                FilterTabs(if (allTransfers.isNotEmpty()) listOf(tabAll, tabExpenses, tabIncome, tabTransfers) else listOf(tabAll, tabExpenses, tabIncome), typeIndex, { typeIndex = it }, Modifier.padding(bottom = 6.dp))
             }
 
             if (calendar && !allTime) {
@@ -282,10 +294,10 @@ fun HistoryScreen(
                 item(key = "empty") {
                     EmptyState(
                         icon = ImageVector.vectorResource(if (allTxs.isEmpty()) R.drawable.ph_receipt_regular else R.drawable.ph_magnifying_glass_regular),
-                        title = if (allTxs.isEmpty()) "Start your ledger" else "Nothing here",
-                        message = if (allTxs.isEmpty()) "Add your first income or expense and it shows up here."
-                        else "No transactions match this period and these filters.",
-                        actionLabel = if (allTxs.isEmpty()) "Add transaction" else null,
+                        title = if (allTxs.isEmpty()) stringResource(R.string.history_empty_title) else stringResource(R.string.history_no_match_title),
+                        message = if (allTxs.isEmpty()) stringResource(R.string.history_empty_message)
+                        else stringResource(R.string.history_no_match_message),
+                        actionLabel = if (allTxs.isEmpty()) stringResource(R.string.common_add_transaction) else null,
                         onAction = if (allTxs.isEmpty()) onAdd else null,
                     )
                 }
@@ -308,7 +320,7 @@ fun HistoryScreen(
                             Modifier.fillMaxWidth().background(c.canvas).padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(dayLabel(group.dateEpochDay).let { if (it.length <= 9) it else it }, style = MaterialTheme.typography.labelMedium, color = c.secondary, modifier = Modifier.weight(1f))
+                            Text(dayLabel(androidx.compose.ui.platform.LocalContext.current, group.dateEpochDay), style = MaterialTheme.typography.labelMedium, color = c.secondary, modifier = Modifier.weight(1f))
                             Text(MoneyFormatter.format(net, currency, SignMode.ALWAYS), style = MaterialTheme.typography.labelMedium, color = c.secondary)
                         }
                     }
@@ -358,6 +370,9 @@ fun HistoryScreen(
     }
 
     openTransfer?.let { t ->
+        val transferDeletedMsg = stringResource(
+            if (t.kind == com.ledgerly.app.data.db.TransferKind.ADJUSTMENT) R.string.history_adjustment_deleted else R.string.history_transfer_deleted,
+        )
         com.ledgerly.app.ui.components.TransferSheet(
             transfer = t,
             fromName = accountNames[t.fromAccountId],
@@ -366,7 +381,7 @@ fun HistoryScreen(
             onDelete = {
                 vm.deleteTransfer(t)
                 openTransfer = null
-                snack(if (t.kind == com.ledgerly.app.data.db.TransferKind.ADJUSTMENT) "Adjustment deleted" else "Transfer deleted", "Undo") { vm.restoreTransfer(t) }
+                snack(transferDeletedMsg, undoLabel) { vm.restoreTransfer(t) }
             },
             onDismiss = { openTransfer = null },
         )
@@ -399,14 +414,14 @@ fun HistoryScreen(
         val types = chosen.map { it.transaction.type }.distinct()
         if (types.size != 1) {
             showRecategorize = false
-            snack("Pick only expenses or only income to change their category", null, null)
+            snack(stringResource(R.string.history_recategorize_mixed), null, null)
         } else {
             RecategorizeSheet(
                 categories = categoriesAll.filter { it.type == types.first() && !it.archived },
                 onSelect = { cat ->
                     val rawChosen = chosen.mapNotNull { rawById[it.transaction.id] }
                     rawChosen.forEach { vm.updateTransaction(it.copy(categoryId = cat.id)) }
-                    snack("Moved ${rawChosen.size} to ${cat.name}", "Undo") { rawChosen.forEach { vm.updateTransaction(it) } }
+                    snack(context.resources.getQuantityString(R.plurals.history_moved_to_category, rawChosen.size, rawChosen.size, cat.name), undoLabel) { rawChosen.forEach { vm.updateTransaction(it) } }
                     selection = emptySet()
                     showRecategorize = false
                 },
@@ -444,7 +459,7 @@ private fun SwipeRow(enabled: Boolean, onDelete: () -> Unit, content: @Composabl
                 Modifier.fillMaxSize().background(c.expenseContainer).padding(horizontal = 22.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Icon(ImageVector.vectorResource(R.drawable.ph_trash_regular), "Delete", tint = c.expense, modifier = Modifier.size(22.dp))
+                Icon(ImageVector.vectorResource(R.drawable.ph_trash_regular), stringResource(R.string.common_delete), tint = c.expense, modifier = Modifier.size(22.dp))
             }
         },
     ) {
@@ -461,7 +476,7 @@ private fun MonthDivider(month: YearMonth, all: List<TransactionWithCategory>, c
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 22.dp, bottom = 2.dp)) {
         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.headlineMedium, color = c.ink)
         Text(
-            "In ${MoneyFormatter.format(income, currency)} · Out ${MoneyFormatter.format(expense, currency)}",
+            stringResource(R.string.history_month_in_out, MoneyFormatter.format(income, currency), MoneyFormatter.format(expense, currency)),
             style = MaterialTheme.typography.bodySmall,
             color = c.secondary,
         )
@@ -488,7 +503,7 @@ private fun CalendarMonth(
     val today = LocalDate.now().toEpochDay()
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+            stringArrayResource(R.array.history_weekday_initials).forEach {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = c.secondary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
@@ -557,14 +572,14 @@ private fun FilterSheet(
     var sort by remember { mutableStateOf(sortMode) }
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Filter and sort", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.history_filter_and_sort), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(16.dp))
-            Text("Sort", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text(stringResource(R.string.history_sort), style = MaterialTheme.typography.titleMedium, color = c.ink)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SortMode.entries.forEach { s ->
                     Text(
-                        s.label,
+                        stringResource(s.label),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (s == sort) c.onAction else c.ink,
                         modifier = Modifier.clip(CircleShape).background(if (s == sort) c.action else c.fill)
@@ -573,7 +588,7 @@ private fun FilterSheet(
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Categories", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text(stringResource(R.string.common_categories), style = MaterialTheme.typography.titleMedium, color = c.ink)
             Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
@@ -586,8 +601,8 @@ private fun FilterSheet(
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SecondaryButton("Clear", { ids = emptySet(); sort = SortMode.NEWEST })
-                PrimaryButton("Show results", { onApply(ids.toList(), sort) }, Modifier.weight(1f))
+                SecondaryButton(stringResource(R.string.history_clear), { ids = emptySet(); sort = SortMode.NEWEST })
+                PrimaryButton(stringResource(R.string.history_show_results), { onApply(ids.toList(), sort) }, Modifier.weight(1f))
             }
         }
     }
@@ -598,7 +613,7 @@ private fun RecategorizeSheet(categories: List<CategoryEntity>, onSelect: (Categ
     val c = LedgerTheme.colors
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Move to category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.history_move_to_category), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(12.dp))
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),

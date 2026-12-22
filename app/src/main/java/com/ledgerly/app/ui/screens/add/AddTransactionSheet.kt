@@ -50,7 +50,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -103,6 +105,7 @@ fun AddTransactionSheet(
 ) {
     val c = LedgerTheme.colors
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Receipt photos are Pro; a receipt already attached to an entry stays (and can be replaced only with Pro).
     val receiptGate = com.ledgerly.app.ui.screens.pro.rememberProGate(vm)
@@ -183,7 +186,7 @@ fun AddTransactionSheet(
         if (selected != null && top.none { it.id == selected.id }) listOf(selected) + top.take(6) else top
     }
     val evaluated = expression.evaluateMinor(currency.decimals)
-    val typeWord = if (transferMode) "transfer" else if (type == TxType.EXPENSE) "expense" else "income"
+    val saveLabel = if (transferMode) stringResource(R.string.add_save_transfer) else if (type == TxType.EXPENSE) stringResource(R.string.add_save_expense) else stringResource(R.string.add_save_income)
 
     fun reject(message: String) {
         error = message
@@ -196,22 +199,22 @@ fun AddTransactionSheet(
 
     fun save(another: Boolean) {
         if (expression.hasOperator) {
-            evaluated?.let { raw = AmountExpression.fromMinor(it, currency.decimals).raw } ?: reject("That calculation doesn't work")
+            evaluated?.let { raw = AmountExpression.fromMinor(it, currency.decimals).raw } ?: reject(context.getString(R.string.add_error_bad_calculation))
             return
         }
         val minor = evaluated
-        if (minor == null || minor <= 0) return reject("Enter an amount")
+        if (minor == null || minor <= 0) return reject(context.getString(R.string.add_error_enter_amount))
         if (transferMode) {
-            if (accountId == toAccountId) return reject("Pick two different accounts")
+            if (accountId == toAccountId) return reject(context.getString(R.string.add_error_two_accounts))
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             val toCur = currencyOf(toAccountId)
             val received = if (toCur.code != currency.code) com.ledgerly.app.domain.money.Money.parse(receivedText.replace(toCur.decimalSeparator, '.'), toCur.decimals) else null
-            if (toCur.code != currency.code && received == null) return reject("Enter how much " + toCur.code + " arrived")
+            if (toCur.code != currency.code && received == null) return reject(context.getString(R.string.add_error_enter_received, toCur.code))
             vm.addTransfer(accountId, toAccountId, minor, date.toEpochDay(), note.trim(), received)
             if (another) { raw = ""; note = ""; onSavedAnother?.invoke() } else { onSaved(); onDismiss() }
             return
         }
-        val cat = selected ?: return reject("Pick a category")
+        val cat = selected ?: return reject(context.getString(R.string.add_error_pick_category))
         error = null
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (editing != null) {
@@ -251,7 +254,7 @@ fun AddTransactionSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SegmentedControl(
-                    options = if (multiAccount && editing == null) listOf("Expense", "Income", "Transfer") else listOf("Expense", "Income"),
+                    options = if (multiAccount && editing == null) listOf(stringResource(R.string.common_expense), stringResource(R.string.common_income), stringResource(R.string.add_transfer)) else listOf(stringResource(R.string.common_expense), stringResource(R.string.common_income)),
                     selectedIndex = if (transferMode) 2 else if (type == TxType.EXPENSE) 0 else 1,
                     onSelect = {
                         transferMode = it == 2
@@ -262,7 +265,7 @@ fun AddTransactionSheet(
                 if (editing != null) {
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "Delete",
+                        stringResource(R.string.common_delete),
                         style = MaterialTheme.typography.labelLarge,
                         color = c.expense,
                         modifier = Modifier
@@ -299,12 +302,12 @@ fun AddTransactionSheet(
             // Quick categories (or the two accounts of a transfer)
             Spacer(Modifier.height(14.dp))
             if (transferMode) {
-                com.ledgerly.app.ui.screens.accounts.AccountPicker("From", accounts, accountId) { accountId = it }
-                com.ledgerly.app.ui.screens.accounts.AccountPicker("To", accounts, toAccountId) { toAccountId = it }
+                com.ledgerly.app.ui.screens.accounts.AccountPicker(stringResource(R.string.common_from), accounts, accountId) { accountId = it }
+                com.ledgerly.app.ui.screens.accounts.AccountPicker(stringResource(R.string.add_to), accounts, toAccountId) { toAccountId = it }
                 val toCur = currencyOf(toAccountId)
                 if (toCur.code != currency.code) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Received", style = MaterialTheme.typography.bodyMedium, color = c.meta)
+                        Text(stringResource(R.string.add_received), style = MaterialTheme.typography.bodyMedium, color = c.meta)
                         Spacer(Modifier.width(12.dp))
                         BasicTextField(receivedText, { receivedText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), cursorBrush = SolidColor(c.ink), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         Text(toCur.code, style = MaterialTheme.typography.titleSmall, color = c.secondary)
@@ -328,7 +331,7 @@ fun AddTransactionSheet(
                     ) {
                         CategoryTile(ImageVector.vectorResource(R.drawable.ph_dots_three_regular), c.secondary, size = 48.dp, iconSize = 22.dp)
                         Spacer(Modifier.height(6.dp))
-                        Text("All", style = MaterialTheme.typography.labelMedium, color = c.secondary)
+                        Text(stringResource(R.string.common_all), style = MaterialTheme.typography.labelMedium, color = c.secondary)
                     }
                 }
             }
@@ -337,13 +340,13 @@ fun AddTransactionSheet(
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (multiAccount && !transferMode) {
-                    MetaChip(ImageVector.vectorResource(R.drawable.ph_wallet_regular), accounts.firstOrNull { it.id == accountId }?.name ?: "Account", { showAccountPicker = true })
+                    MetaChip(ImageVector.vectorResource(R.drawable.ph_wallet_regular), accounts.firstOrNull { it.id == accountId }?.name ?: stringResource(R.string.common_account), { showAccountPicker = true })
                 }
                 MetaChip(ImageVector.vectorResource(R.drawable.ph_calendar_blank_regular), dateLabel(date), { showDatePicker = true })
                 if (!transferMode) {
                     MetaChip(
                         ImageVector.vectorResource(if (receipt.isBlank()) R.drawable.ph_receipt_regular else R.drawable.ph_check_regular),
-                        if (receipt.isBlank()) "Receipt" else "Receipt added",
+                        if (receipt.isBlank()) stringResource(R.string.add_receipt) else stringResource(R.string.add_receipt_added),
                         {
                             receiptGate.require(com.ledgerly.app.ui.screens.pro.ProFeature.RECEIPTS) {
                                 receiptPicker.launch(
@@ -355,7 +358,7 @@ fun AddTransactionSheet(
                 }
                 MetaChip(
                     ImageVector.vectorResource(R.drawable.ph_note_pencil_regular),
-                    note.ifBlank { "Add a note" },
+                    note.ifBlank { stringResource(R.string.add_add_note) },
                     { editingNote = true },
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -382,15 +385,15 @@ fun AddTransactionSheet(
             PrimaryButton(
                 text = when {
                     expression.hasOperator -> "= " + (evaluated?.let { MoneyFormatter.format(it, currency) } ?: "…")
-                    editing != null -> "Save changes"
-                    else -> "Save $typeWord"
+                    editing != null -> stringResource(R.string.common_save_changes)
+                    else -> saveLabel
                 },
                 onClick = { save(another = false) },
                 onLongClick = if (editing == null) ({ save(another = true) }) else null,
             )
             if (editing == null) {
                 Text(
-                    "Hold to save and add another",
+                    stringResource(R.string.add_hold_to_save_another),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.meta,
                     textAlign = TextAlign.Center,
@@ -403,7 +406,7 @@ fun AddTransactionSheet(
     if (showAccountPicker) {
         LedgerSheet(onDismiss = { showAccountPicker = false }) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
-                Text("Account", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+                Text(stringResource(R.string.common_account), style = MaterialTheme.typography.headlineMedium, color = c.ink)
                 Spacer(Modifier.height(10.dp))
                 accounts.forEach { a ->
                     Row(
@@ -413,7 +416,7 @@ fun AddTransactionSheet(
                         CategoryTile(ImageVector.vectorResource(com.ledgerly.app.ui.screens.accounts.accountIcon(a.type)), com.ledgerly.app.ui.components.categoryColor(a.colorArgb))
                         Spacer(Modifier.width(14.dp))
                         Text(a.name, style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
-                        if (a.id == accountId) androidx.compose.material3.Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), "Selected", tint = c.ink, modifier = Modifier.size(18.dp))
+                        if (a.id == accountId) androidx.compose.material3.Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), stringResource(R.string.add_selected), tint = c.ink, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -432,9 +435,9 @@ fun AddTransactionSheet(
     }
     if (confirmDelete && editing != null) {
         ConfirmDialog(
-            title = "Delete this transaction?",
-            message = "You can undo this right after.",
-            confirmText = "Delete",
+            title = stringResource(R.string.add_delete_title),
+            message = stringResource(R.string.add_delete_message),
+            confirmText = stringResource(R.string.common_delete),
             destructive = true,
             onConfirm = {
                 confirmDelete = false
@@ -462,7 +465,7 @@ private fun NoteEditor(note: String, suggestions: List<String>, onChange: (Strin
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (note.isEmpty()) Text("What was it for?", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+            if (note.isEmpty()) Text(stringResource(R.string.add_note_placeholder), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
             BasicTextField(
                 value = note,
                 onValueChange = onChange,
@@ -492,7 +495,7 @@ private fun NoteEditor(note: String, suggestions: List<String>, onChange: (Strin
             }
         }
         Text(
-            "Done",
+            stringResource(R.string.add_done),
             style = MaterialTheme.typography.labelLarge,
             color = c.ink,
             modifier = Modifier
@@ -517,9 +520,9 @@ private fun AllCategoriesSheet(
     val shown = categories.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
-            Text("Category", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.common_category), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(12.dp))
-            SearchField(query, { query = it }, "Search categories")
+            SearchField(query, { query = it }, stringResource(R.string.add_search_categories))
             Spacer(Modifier.height(12.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
@@ -535,11 +538,12 @@ private fun AllCategoriesSheet(
     }
 }
 
+@Composable
 private fun dateLabel(date: LocalDate): String {
     val today = LocalDate.now()
     return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
+        today -> stringResource(R.string.add_today)
+        today.minusDays(1) -> stringResource(R.string.add_yesterday)
         else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "EEE d MMM" else "d MMM yyyy"))
     }
 }

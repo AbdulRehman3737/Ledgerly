@@ -1,5 +1,7 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.ledgerly.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,21 +46,21 @@ fun RatesSheet(
     val c = LedgerTheme.colors
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
-            Text("Exchange rates", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.rates_title), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Text(
-                "Totals, budgets and net worth are shown in $baseCode. Enter how much one unit of each currency is worth in $baseCode.",
+                stringResource(R.string.rates_intro, baseCode),
                 style = MaterialTheme.typography.bodyMedium, color = c.secondary,
             )
             Spacer(Modifier.height(12.dp))
             if (foreignCodes.isEmpty()) {
-                Text("All your accounts use $baseCode, so no rates are needed. Give an account another currency in Accounts.", style = MaterialTheme.typography.bodyMedium, color = c.meta)
+                Text(stringResource(R.string.rates_none_needed, baseCode), style = MaterialTheme.typography.bodyMedium, color = c.meta)
             }
             foreignCodes.forEach { code ->
                 var text by remember(code) { mutableStateOf(rates[code]?.let(Fx::formatRate) ?: "") }
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("1 $code =", style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.width(96.dp))
+                    Text(stringResource(R.string.rates_one_unit, code), style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.width(96.dp))
                     Box(Modifier.weight(1f).height(48.dp).clip(LedgerShapes.Input).background(c.fill).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text("rate", style = MaterialTheme.typography.bodyLarge, color = c.secondary)
+                        if (text.isEmpty()) Text(stringResource(R.string.rates_placeholder), style = MaterialTheme.typography.bodyLarge, color = c.secondary)
                         BasicTextField(
                             text,
                             { v -> text = v.filter { it.isDigit() || it == '.' || it == ',' }; Fx.parseRateMicro(text)?.let { onSave(code, it) } },
@@ -72,7 +74,7 @@ fun RatesSheet(
                     Spacer(Modifier.width(10.dp))
                     Text(baseCode, style = MaterialTheme.typography.titleSmall, color = c.secondary)
                 }
-                if (rates[code] == null) Text("Until you set this, $code amounts count 1:1.", style = MaterialTheme.typography.labelSmall, color = c.warning)
+                if (rates[code] == null) Text(stringResource(R.string.rates_unset_warning, code), style = MaterialTheme.typography.labelSmall, color = c.warning)
             }
         }
     }

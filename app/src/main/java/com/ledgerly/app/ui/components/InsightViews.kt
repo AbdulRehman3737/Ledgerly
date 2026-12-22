@@ -1,5 +1,6 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +86,7 @@ fun RecapSheet(
     val layer = rememberGraphicsLayer()
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
-            Text("Your ${month.format(DateTimeFormatter.ofPattern("MMMM"))} recap", style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.insight_recap_title, month.format(DateTimeFormatter.ofPattern("MMMM"))), style = MaterialTheme.typography.headlineMedium, color = c.ink)
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.drawWithContent {
@@ -94,16 +95,16 @@ fun RecapSheet(
                 },
             ) {
                 Column(Modifier.fillMaxWidth().heroSurface().padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Ledgerly · " + month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
-                    Text("Spent", style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
+                    Text(stringResource(R.string.insight_recap_brand, month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))), style = MaterialTheme.typography.labelMedium, color = c.heroMuted)
+                    Text(stringResource(R.string.common_spent), style = MaterialTheme.typography.bodySmall, color = c.heroMuted)
                     MoneyText(spent, currency, MaterialTheme.typography.displayLarge, color = c.onHero, mutedColor = c.heroMuted, display = true)
                     Row {
                         Column(Modifier.weight(1f)) {
-                            Text("Earned", style = MaterialTheme.typography.labelSmall, color = c.heroMuted)
+                            Text(stringResource(R.string.common_earned), style = MaterialTheme.typography.labelSmall, color = c.heroMuted)
                             Text(MoneyFormatter.format(earned, currency), style = MaterialTheme.typography.titleSmall, color = c.onHero)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("No-spend days", style = MaterialTheme.typography.labelSmall, color = c.heroMuted)
+                            Text(stringResource(R.string.insight_no_spend_days), style = MaterialTheme.typography.labelSmall, color = c.heroMuted)
                             Text(quietDays.toString(), style = MaterialTheme.typography.titleSmall, color = c.onHero)
                         }
                     }
@@ -117,7 +118,8 @@ fun RecapSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            PrimaryButton("Share image", {
+            val shareChooserTitle = stringResource(R.string.insight_share_recap)
+            PrimaryButton(stringResource(R.string.insight_share_image), {
                 scope.launch {
                     val bmp = layer.toImageBitmap().asAndroidBitmap()
                     val dir = File(context.cacheDir, "shared").apply { mkdirs() }
@@ -129,10 +131,10 @@ fun RecapSheet(
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(send, "Share recap"))
+                    context.startActivity(Intent.createChooser(send, shareChooserTitle))
                 }
             })
-            Text("Only totals and category names are shown — never your notes.", style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 8.dp))
+            Text(stringResource(R.string.insight_recap_privacy_note), style = MaterialTheme.typography.bodySmall, color = c.meta, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
@@ -70,13 +72,17 @@ fun TransactionDetailScreen(
     val baseCurrency = vm.currency()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val prefs by vm.formatPrefs.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val duplicatedMsg = stringResource(R.string.detail_duplicated_to_today)
+    val txDeletedMsg = stringResource(R.string.common_transaction_deleted)
+    val undoLabel = stringResource(R.string.common_undo)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), "Back", onBack)
+            CircleIconButton(ImageVector.vectorResource(R.drawable.ph_arrow_left_regular), stringResource(R.string.common_back), onBack)
         }
         if (tx == null) {
-            Text("This transaction no longer exists.", style = MaterialTheme.typography.bodyLarge, color = c.secondary, modifier = Modifier.padding(24.dp))
+            Text(stringResource(R.string.detail_not_found), style = MaterialTheme.typography.bodyLarge, color = c.secondary, modifier = Modifier.padding(24.dp))
             return@Column
         }
         val account = accounts.firstOrNull { it.id == tx.transaction.accountId }
@@ -84,6 +90,7 @@ fun TransactionDetailScreen(
             ?.let { com.ledgerly.app.domain.money.Currencies.resolve(it, prefs) } ?: baseCurrency
         val isIncome = tx.transaction.type == TxType.INCOME
         val cat = tx.category
+        val fallbackTitle = cat?.name ?: stringResource(R.string.detail_transaction)
         Column(
             Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -108,33 +115,33 @@ fun TransactionDetailScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                tx.transaction.note.ifBlank { cat?.name ?: "Transaction" },
+                tx.transaction.note.ifBlank { fallbackTitle },
                 style = MaterialTheme.typography.titleMedium,
                 color = c.secondary,
             )
         }
 
         ListGroup(Modifier.padding(horizontal = 16.dp)) {
-            Field("Type", if (isIncome) "Income" else "Expense")
+            Field(stringResource(R.string.detail_type), if (isIncome) stringResource(R.string.common_income) else stringResource(R.string.common_expense))
             LedgerRule(startInset = 16.dp)
-            Field("Category", cat?.name ?: "Uncategorized")
+            Field(stringResource(R.string.common_category), cat?.name ?: stringResource(R.string.detail_uncategorized))
             if (account != null && accounts.size > 1) {
                 LedgerRule(startInset = 16.dp)
-                Field("Account", account.name)
+                Field(stringResource(R.string.common_account), account.name)
             }
             if (currency.code != baseCurrency.code) {
                 LedgerRule(startInset = 16.dp)
-                Field("In " + baseCurrency.code, MoneyFormatter.format(vm.toBase(tx.transaction.amountMinor, tx.transaction.accountId), baseCurrency))
+                Field(stringResource(R.string.detail_in_currency, baseCurrency.code), MoneyFormatter.format(vm.toBase(tx.transaction.amountMinor, tx.transaction.accountId), baseCurrency))
             }
             LedgerRule(startInset = 16.dp)
-            Field("Date", LocalDate.ofEpochDay(tx.transaction.dateEpochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
+            Field(stringResource(R.string.common_date), LocalDate.ofEpochDay(tx.transaction.dateEpochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
             if (tx.transaction.note.isNotBlank()) {
                 LedgerRule(startInset = 16.dp)
-                Field("Note", tx.transaction.note)
+                Field(stringResource(R.string.detail_note), tx.transaction.note)
             }
             if (tx.transaction.tags.isNotBlank()) {
                 LedgerRule(startInset = 16.dp)
-                Field("Tags", com.ledgerly.app.domain.stats.Tags.list(tx.transaction.tags).joinToString("  ") { "#$it" })
+                Field(stringResource(R.string.detail_tags), com.ledgerly.app.domain.stats.Tags.list(tx.transaction.tags).joinToString("  ") { "#$it" })
             }
         }
 
@@ -143,13 +150,13 @@ fun TransactionDetailScreen(
         }
         Spacer(Modifier.height(24.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Edit", { onEdit(tx) })
+            PrimaryButton(stringResource(R.string.detail_edit), { onEdit(tx) })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Duplicate", {
+                SecondaryButton(stringResource(R.string.detail_duplicate), {
                     vm.addTransaction(tx.transaction.type, tx.transaction.amountMinor, LocalDate.now().toEpochDay(), tx.transaction.note, tx.transaction.categoryId)
-                    snack("Duplicated to today", null, null)
+                    snack(duplicatedMsg, null, null)
                 }, Modifier.weight(1f))
-                SecondaryButton("Repeat monthly", {
+                SecondaryButton(stringResource(R.string.detail_repeat_monthly), {
                     val start = LocalDate.ofEpochDay(tx.transaction.dateEpochDay)
                     val next = com.ledgerly.app.domain.time.Recurrence.next(start.toEpochDay(), start.toEpochDay(), com.ledgerly.app.data.db.Frequency.MONTHLY)
                     vm.upsertRecurring(
@@ -160,11 +167,11 @@ fun TransactionDetailScreen(
                             nextDueEpochDay = next, endEpochDay = null, createdAt = System.currentTimeMillis(),
                         ),
                     )
-                    snack("Repeats every month from " + LocalDate.ofEpochDay(next).format(DateTimeFormatter.ofPattern("d MMM")), null, null)
+                    snack(context.getString(R.string.detail_repeats_from, LocalDate.ofEpochDay(next).format(DateTimeFormatter.ofPattern("d MMM"))), null, null)
                 }, Modifier.weight(1f))
             }
             Text(
-                "Delete transaction",
+                stringResource(R.string.detail_delete_transaction),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.expense,
                 modifier = Modifier
@@ -178,14 +185,14 @@ fun TransactionDetailScreen(
 
         if (confirmDelete) {
             ConfirmDialog(
-                title = "Delete this transaction?",
-                message = "${MoneyFormatter.format(tx.transaction.amountMinor, currency)} · ${cat?.name.orEmpty()}. You can undo this right after.",
-                confirmText = "Delete",
+                title = stringResource(R.string.detail_delete_title),
+                message = stringResource(R.string.detail_delete_message, MoneyFormatter.format(tx.transaction.amountMinor, currency), cat?.name.orEmpty()),
+                confirmText = stringResource(R.string.common_delete),
                 onConfirm = {
                     val gone = tx.transaction
                     vm.deleteTransaction(gone.id)
                     onBack()
-                    snack("Transaction deleted", "Undo") { vm.restoreTransaction(gone) }
+                    snack(txDeletedMsg, undoLabel) { vm.restoreTransaction(gone) }
                 },
                 onDismiss = { confirmDelete = false },
             )
@@ -211,16 +218,17 @@ private fun ReceiptPreview(file: java.io.File) {
     val bitmap = remember(file.path) {
         runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
     } ?: return
+    val viewReceiptLabel = stringResource(R.string.detail_view_receipt)
     androidx.compose.foundation.Image(
         bitmap = bitmap,
-        contentDescription = "Receipt photo",
+        contentDescription = stringResource(R.string.detail_receipt_photo),
         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 16.dp)
             .fillMaxWidth()
             .height(180.dp)
             .clip(com.ledgerly.app.ui.components.LedgerShapes.Card)
-            .clickable(onClickLabel = "View receipt") { full = true },
+            .clickable(onClickLabel = viewReceiptLabel) { full = true },
     )
     if (full) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { full = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -228,7 +236,7 @@ private fun ReceiptPreview(file: java.io.File) {
                 Modifier.fillMaxSize().clickable { full = false }.padding(12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.foundation.Image(bitmap = bitmap, contentDescription = "Receipt photo, full size", modifier = Modifier.fillMaxWidth().clip(com.ledgerly.app.ui.components.LedgerShapes.Card))
+                androidx.compose.foundation.Image(bitmap = bitmap, contentDescription = stringResource(R.string.detail_receipt_full_size), modifier = Modifier.fillMaxWidth().clip(com.ledgerly.app.ui.components.LedgerShapes.Card))
             }
         }
     }

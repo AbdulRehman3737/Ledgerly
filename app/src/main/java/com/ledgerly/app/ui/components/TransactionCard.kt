@@ -1,5 +1,8 @@
 package com.ledgerly.app.ui.components
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.ledgerly.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,22 +112,25 @@ fun TransactionRow(
 ) {
     val c = LedgerTheme.colors
     val isIncome = tx.transaction.type == TxType.INCOME
-    val categoryName = tx.category?.name ?: "Uncategorized"
+    val context = LocalContext.current
+    val categoryName = tx.category?.name ?: stringResource(R.string.txcard_uncategorized)
+    val incomeLabel = stringResource(R.string.common_income)
+    val expenseLabel = stringResource(R.string.common_expense)
     val note = tx.transaction.note.trim()
     val title = note.ifEmpty { categoryName }
     val subtitle = buildList {
-        if (note.isNotEmpty()) add(categoryName) else if (isIncome) add("Income")
+        if (note.isNotEmpty()) add(categoryName) else if (isIncome) add(incomeLabel)
         if (accountName != null) add(accountName)
-        if (showDate) add(dayLabel(tx.transaction.dateEpochDay))
+        if (showDate) add(dayLabel(context, tx.transaction.dateEpochDay))
     }.joinToString(" · ")
     val tint = tx.category?.let { categoryColor(it.colorArgb) } ?: c.meta
     val amountColor = if (isIncome) c.income else c.ink
     val spoken = buildString {
-        append(if (isIncome) "Income, " else "Expense, ")
+        append(if (isIncome) incomeLabel else expenseLabel).append(", ")
         append(MoneyFormatter.format(kotlin.math.abs(tx.transaction.amountMinor), currency, SignMode.NONE))
         append(", ").append(categoryName)
         if (note.isNotEmpty()) append(", ").append(note)
-        append(", ").append(dayLabel(tx.transaction.dateEpochDay))
+        append(", ").append(dayLabel(context, tx.transaction.dateEpochDay))
     }
 
     val base = if (bordered) modifier.fillMaxWidth().ledgerCard() else modifier.fillMaxWidth()
@@ -135,8 +141,8 @@ fun TransactionRow(
                 .fillMaxWidth()
                 .then(
                     if (onClick != null || onLongClick != null) Modifier.combinedClickable(
-                        onClickLabel = "Open transaction",
-                        onLongClickLabel = "Select",
+                        onClickLabel = stringResource(R.string.txcard_open_transaction),
+                        onLongClickLabel = stringResource(R.string.txcard_select),
                         onClick = { onClick?.invoke() },
                         onLongClick = onLongClick,
                     ) else Modifier,
@@ -183,14 +189,18 @@ fun TransactionRow(
     }
 }
 
-fun dayLabel(epochDay: Long): String {
+/** Localized relative day label: Today, Yesterday, weekday, or a date. */
+fun dayLabel(context: android.content.Context, epochDay: Long): String =
+    dayLabel(epochDay, today = context.getString(R.string.txcard_today), yesterday = context.getString(R.string.txcard_yesterday))
+
+private fun dayLabel(epochDay: Long, today: String, yesterday: String): String {
     val date = LocalDate.ofEpochDay(epochDay)
-    val today = LocalDate.now()
+    val now = LocalDate.now()
     return when {
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
-        date.year == today.year && date.isAfter(today.minusDays(7)) -> date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
-        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
+        date == now -> today
+        date == now.minusDays(1) -> yesterday
+        date.year == now.year && date.isAfter(now.minusDays(7)) -> date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
+        date.year == now.year -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
         else -> date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
     }
 }

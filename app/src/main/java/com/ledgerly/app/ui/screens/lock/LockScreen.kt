@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,11 +37,11 @@ fun LockScreen(onUnlock: () -> Unit) {
         ) {
             Icon(ImageVector.vectorResource(R.drawable.ic_launcher_foreground), null, tint = c.onHero, modifier = Modifier.size(120.dp))
             Spacer(Modifier.height(12.dp))
-            Text("Ledgerly is locked", style = MaterialTheme.typography.displaySmall, color = c.onHero, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.displaySmall, color = c.onHero, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text("Use your fingerprint, face or screen lock.", style = MaterialTheme.typography.bodyLarge, color = c.heroMuted, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.lock_body), style = MaterialTheme.typography.bodyLarge, color = c.heroMuted, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Unlock", onUnlock)
+        PrimaryButton(stringResource(R.string.lock_unlock), onUnlock)
     }
 }

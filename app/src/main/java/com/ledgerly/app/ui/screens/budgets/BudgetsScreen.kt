@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -107,7 +109,7 @@ fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Budgets", style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.budgets_title), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.weight(1f))
             }
             PeriodPill(
                 label = month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy")),
@@ -122,15 +124,15 @@ fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
             item {
                 EmptyState(
                     icon = ImageVector.vectorResource(R.drawable.ph_piggy_bank_regular),
-                    title = "Give your money a plan",
-                    message = if (suggestions.isNotEmpty()) "We can suggest limits from what you actually spent over the last 3 months."
-                    else "Set a monthly limit overall or for the categories that matter.",
-                    actionLabel = if (suggestions.isNotEmpty()) "Suggest budgets" else "Create a budget",
+                    title = stringResource(R.string.budgets_empty_title),
+                    message = if (suggestions.isNotEmpty()) stringResource(R.string.budgets_empty_message_suggest)
+                    else stringResource(R.string.budgets_empty_message),
+                    actionLabel = if (suggestions.isNotEmpty()) stringResource(R.string.budgets_suggest_budgets) else stringResource(R.string.budgets_create_budget),
                     onAction = { if (suggestions.isNotEmpty()) showSuggestions = true else creating = true },
                 )
                 if (suggestions.isNotEmpty()) {
                     Text(
-                        "Or set one yourself",
+                        stringResource(R.string.budgets_set_one_yourself),
                         style = MaterialTheme.typography.labelLarge,
                         color = c.secondary,
                         textAlign = TextAlign.Center,
@@ -152,7 +154,7 @@ fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
         if (lines.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 28.dp)) {
-                    SectionHeader("By category", inset = false, modifier = Modifier.padding(horizontal = 4.dp))
+                    SectionHeader(stringResource(R.string.budgets_by_category), inset = false, modifier = Modifier.padding(horizontal = 4.dp))
                     ListGroup {
                         lines.forEachIndexed { i, line ->
                             if (i > 0) LedgerRule(startInset = 68.dp)
@@ -165,10 +167,10 @@ fun BudgetsScreen(vm: LedgerViewModel, darkTheme: Boolean) {
 
         item {
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Add a budget", { creating = true }, Modifier.fillMaxWidth())
+                SecondaryButton(stringResource(R.string.budgets_add_budget), { creating = true }, Modifier.fillMaxWidth())
                 if (suggestions.isNotEmpty()) {
                     Text(
-                        "Suggest from my last 3 months",
+                        stringResource(R.string.budgets_suggest_from_last_3_months),
                         style = MaterialTheme.typography.labelLarge,
                         color = c.secondary,
                         textAlign = TextAlign.Center,
@@ -226,25 +228,25 @@ private fun OverallCard(line: BudgetLine, month: YearMonth, currency: CurrencyIn
     val isCurrent = month == YearMonth.now()
     val daysLeft = if (isCurrent) month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1 else 0
     Row(
-        Modifier.fillMaxWidth().ledgerCard().clickable(onClickLabel = "Edit overall budget", onClick = onClick).padding(18.dp),
+        Modifier.fillMaxWidth().ledgerCard().clickable(onClickLabel = stringResource(R.string.budgets_edit_overall), onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DonutChart(
-            slices = listOf(DonutSlice(color, line.spent.coerceAtMost(limit).toFloat(), "Spent"), DonutSlice(androidx.compose.ui.graphics.Color.Transparent, (limit - line.spent).coerceAtLeast(0).toFloat(), "Left")),
+            slices = listOf(DonutSlice(color, line.spent.coerceAtMost(limit).toFloat(), stringResource(R.string.common_spent)), DonutSlice(androidx.compose.ui.graphics.Color.Transparent, (limit - line.spent).coerceAtLeast(0).toFloat(), stringResource(R.string.budgets_left))),
             size = 112.dp,
             stroke = 12.dp,
-            centerLabel = "Used",
-            centerValue = "${(fraction * 100).toInt()}%",
+            centerLabel = stringResource(R.string.budgets_used),
+            centerValue = stringResource(R.string.budgets_percent, (fraction * 100).toInt()),
         )
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text("Overall", style = MaterialTheme.typography.labelMedium, color = c.meta)
-            Text(if (left >= 0) "Left to spend" else "Over budget by", style = MaterialTheme.typography.bodySmall, color = c.secondary)
+            Text(stringResource(R.string.common_overall), style = MaterialTheme.typography.labelMedium, color = c.meta)
+            Text(if (left >= 0) stringResource(R.string.common_left_to_spend) else stringResource(R.string.budgets_over_budget_by), style = MaterialTheme.typography.bodySmall, color = c.secondary)
             MoneyText(kotlin.math.abs(left), currency, MaterialTheme.typography.titleLarge, color = if (left >= 0) c.ink else c.expense, mutedColor = c.meta)
             Spacer(Modifier.height(6.dp))
-            Text("${MoneyFormatter.format(line.spent, currency)} of ${MoneyFormatter.format(limit, currency)}", style = MaterialTheme.typography.bodySmall, color = c.meta)
+            Text(stringResource(R.string.budgets_spent_of_limit, MoneyFormatter.format(line.spent, currency), MoneyFormatter.format(limit, currency)), style = MaterialTheme.typography.bodySmall, color = c.meta)
             if (isCurrent && left > 0) {
-                Text("${MoneyFormatter.format(left / daysLeft.coerceAtLeast(1), currency)}/day for $daysLeft days", style = MaterialTheme.typography.bodySmall, color = c.meta)
+                Text(pluralStringResource(R.plurals.budgets_per_day_for_days, daysLeft, MoneyFormatter.format(left / daysLeft.coerceAtLeast(1), currency), daysLeft), style = MaterialTheme.typography.bodySmall, color = c.meta)
             }
         }
     }
@@ -264,7 +266,7 @@ private fun CategoryBudgetRow(line: BudgetLine, currency: CurrencyInfo, onClick:
     }
     val left = limit - line.spent
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Edit ${cat.name} budget", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.budgets_edit_category_budget, cat.name), onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryTile(IconCatalog.vectorFor(cat.icon, cat.name), color)
@@ -273,7 +275,7 @@ private fun CategoryBudgetRow(line: BudgetLine, currency: CurrencyInfo, onClick:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(cat.name, style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
                 Text(
-                    if (left >= 0) "${MoneyFormatter.format(left, currency)} left" else "Over by ${MoneyFormatter.format(-left, currency)}",
+                    if (left >= 0) stringResource(R.string.budgets_amount_left, MoneyFormatter.format(left, currency)) else stringResource(R.string.budgets_over_by, MoneyFormatter.format(-left, currency)),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (left >= 0) c.secondary else c.expense,
                 )
@@ -281,7 +283,7 @@ private fun CategoryBudgetRow(line: BudgetLine, currency: CurrencyInfo, onClick:
             Spacer(Modifier.height(6.dp))
             BudgetBar(fraction, barColor)
             Spacer(Modifier.height(4.dp))
-            Text("${MoneyFormatter.format(line.spent, currency)} of ${MoneyFormatter.format(limit, currency)}", style = MaterialTheme.typography.labelSmall, color = c.meta)
+            Text(stringResource(R.string.budgets_spent_of_limit, MoneyFormatter.format(line.spent, currency), MoneyFormatter.format(limit, currency)), style = MaterialTheme.typography.labelSmall, color = c.meta)
         }
     }
 }
@@ -306,10 +308,10 @@ private fun BudgetEditorSheet(
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (initial == null) "New budget" else "Edit budget", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
+                Text(if (initial == null) stringResource(R.string.budgets_new_budget) else stringResource(R.string.budgets_edit_budget), style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.weight(1f))
                 if (onDelete != null) {
                     Text(
-                        "Delete",
+                        stringResource(R.string.common_delete),
                         style = MaterialTheme.typography.labelLarge,
                         color = c.expense,
                         modifier = Modifier.clip(CircleShape).clickable { confirmDelete = true }.padding(10.dp),
@@ -326,7 +328,7 @@ private fun BudgetEditorSheet(
                         ) {
                             CategoryTile(ImageVector.vectorResource(R.drawable.ph_wallet_regular), c.pine, size = 48.dp, iconSize = 24.dp, selected = target == 0L)
                             Spacer(Modifier.height(6.dp))
-                            Text("Overall", style = MaterialTheme.typography.labelMedium, color = if (target == 0L) c.ink else c.secondary)
+                            Text(stringResource(R.string.common_overall), style = MaterialTheme.typography.labelMedium, color = if (target == 0L) c.ink else c.secondary)
                         }
                     }
                     items(categories, key = { it.id }) { cat ->
@@ -335,7 +337,7 @@ private fun BudgetEditorSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("Monthly limit", style = MaterialTheme.typography.labelMedium, color = c.meta, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.budgets_monthly_limit), style = MaterialTheme.typography.labelMedium, color = c.meta, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 MoneyText(value ?: 0L, currency, LedgerType.heroAmount, color = if (raw.isEmpty()) c.meta else c.ink, mutedColor = c.meta, display = true)
             }
@@ -343,7 +345,7 @@ private fun BudgetEditorSheet(
             Keypad(expr, currency.decimals, currency.decimalSeparator, onChange = { raw = it.raw })
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
-                text = if (expr.hasOperator) "= " + (value?.let { MoneyFormatter.format(it, currency) } ?: "…") else "Save budget",
+                text = if (expr.hasOperator) "= " + (value?.let { MoneyFormatter.format(it, currency) } ?: "…") else stringResource(R.string.budgets_save_budget),
                 enabled = (value ?: 0L) > 0L,
                 onClick = {
                     if (expr.hasOperator) { value?.let { raw = AmountExpression.fromMinor(it, currency.decimals).raw } }
@@ -354,9 +356,9 @@ private fun BudgetEditorSheet(
     }
     if (confirmDelete && onDelete != null) {
         ConfirmDialog(
-            title = "Delete this budget?",
-            message = "Your transactions are not affected.",
-            confirmText = "Delete",
+            title = stringResource(R.string.budgets_delete_title),
+            message = stringResource(R.string.budgets_delete_message),
+            confirmText = stringResource(R.string.common_delete),
             onConfirm = onDelete,
             onDismiss = { confirmDelete = false },
         )
@@ -374,8 +376,8 @@ private fun SuggestionsSheet(
     var chosen by remember { mutableStateOf(suggestions.take(6).toSet()) }
     LedgerSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 12.dp)) {
-            Text("Suggested budgets", style = MaterialTheme.typography.headlineMedium, color = c.ink)
-            Text("Based on your average monthly spending over the last 3 months.", style = MaterialTheme.typography.bodyMedium, color = c.secondary)
+            Text(stringResource(R.string.budgets_suggested_budgets), style = MaterialTheme.typography.headlineMedium, color = c.ink)
+            Text(stringResource(R.string.budgets_suggested_body), style = MaterialTheme.typography.bodyMedium, color = c.secondary)
             Spacer(Modifier.height(12.dp))
             LazyColumn(Modifier.heightIn(max = 380.dp)) {
                 items(suggestions) { s ->
@@ -393,13 +395,13 @@ private fun SuggestionsSheet(
                             if (on) Icon(ImageVector.vectorResource(R.drawable.ph_check_regular), null, tint = c.onAction, modifier = Modifier.size(14.dp))
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text(s.category?.name ?: "Overall (all spending)", style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
+                        Text(s.category?.name ?: stringResource(R.string.budgets_overall_all_spending), style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
                         Text(MoneyFormatter.format(s.amountMinor, currency), style = LedgerType.rowAmount, color = c.ink)
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton("Apply ${chosen.size} budgets", { onApply(chosen.toList()) }, enabled = chosen.isNotEmpty())
+            PrimaryButton(pluralStringResource(R.plurals.budgets_apply_count, chosen.size, chosen.size), { onApply(chosen.toList()) }, enabled = chosen.isNotEmpty())
         }
     }
 }
