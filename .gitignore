@@ -12,3 +12,8 @@
 app/build
 # Personal financial exports never belong in the repo
 MoneyManager_*.xlsx
+
+# Release signing secrets
+keystore.properties
+*.jks
+*.keystore

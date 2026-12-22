@@ -26,6 +26,7 @@ import com.ledgerly.app.data.db.TransactionEntity
 import com.ledgerly.app.data.db.TransactionWithCategory
 import com.ledgerly.app.data.export.BackupCodec
 import com.ledgerly.app.data.export.ExportProfile
+import com.ledgerly.app.data.export.ImportDedup
 import com.ledgerly.app.data.export.ParsedBackup
 import com.ledgerly.app.data.export.ParsedCategory
 import com.ledgerly.app.data.export.XlsxCodec
@@ -635,14 +636,25 @@ class LedgerRepository(private val db: LedgerDatabase) {
         }
         var addedCategories = 0
         var addedTransactions = 0
+        var skippedDuplicates = 0
 
         val accountCache = mutableMapOf<String, Long>()
-        if (parsed.rows.isNotEmpty()) {
+        // All or nothing: a failure partway through must not leave half a spreadsheet in the ledger.
+        if (parsed.rows.isNotEmpty()) db.withTransaction {
+            val dedup = ImportDedup(
+                transactionDao.observeAll(profileId).first().map {
+                    ImportDedup.key(it.transaction.type, it.transaction.amountMinor, it.transaction.dateEpochDay, it.transaction.note)
+                }
+            )
             val existing = categoryDao.getActive(profileId)
             val idByKey = mutableMapOf<String, Long>()
             val profileCurrency = profileDao.getById(profileId)?.currencyCode
 
             for (r in parsed.rows) {
+                if (dedup.claim(ImportDedup.key(r.type, r.amountMinor, r.dateEpochDay, r.note))) {
+                    skippedDuplicates++
+                    continue
+                }
                 val key = r.type.name + "|" + r.categoryName
                 val categoryId = existing.firstOrNull {
                     it.type == r.type && it.name.equals(r.categoryName, ignoreCase = true)
@@ -689,6 +701,10 @@ class LedgerRepository(private val db: LedgerDatabase) {
             }
         } else {
             parsed.warnings += "No importable rows found in the spreadsheet."
+        }
+        if (skippedDuplicates > 0) {
+            parsed.warnings += if (skippedDuplicates == 1) "1 row was already in Ledgerly and was skipped."
+            else "$skippedDuplicates rows were already in Ledgerly and were skipped."
         }
 
         return ImportReport(

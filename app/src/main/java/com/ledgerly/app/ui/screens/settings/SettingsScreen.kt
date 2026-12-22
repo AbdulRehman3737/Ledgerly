@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerly.app.BuildConfig
 import com.ledgerly.app.R
 import com.ledgerly.app.data.db.CategoryEntity
 import com.ledgerly.app.domain.colors.Palette
@@ -267,7 +268,7 @@ fun SettingsScreen(
         Group("About") {
             SettingRow(R.drawable.ph_shield_check_regular, "Private by design", "No account, no internet permission. Your data stays on this phone.") {}
             LedgerRule(startInset = 56.dp)
-            SettingRow(R.drawable.ph_info_regular, "Ledgerly 1.0", "Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)") {}
+            SettingRow(R.drawable.ph_info_regular, "Ledgerly ${BuildConfig.VERSION_NAME}", "Fonts: Instrument Serif, Geist (OFL) · Icons: Phosphor (MIT)") {}
         }
 
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 32.dp)) {
